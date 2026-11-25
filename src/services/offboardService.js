@@ -154,6 +154,15 @@ async function resign(employeeId, opts = {}) {
               resigned_by = $4
         WHERE id=$1`, [employeeId, resign_date, reason, actor]);
 
+    // ── 4. ลบ payroll ฉบับร่างของเดือนหลังวันที่ออก ─────────────
+    //   เก็บเดือนที่ออก (ยังต้องจ่ายงวดสุดท้าย) และทุกแถวที่ยืนยัน/จ่ายแล้วไว้เป็นประวัติ
+    const pr = await client.query(
+      `DELETE FROM payroll_records
+        WHERE employee_id=$1 AND status='draft'
+          AND make_date(year, month, 1) > COALESCE($2::date, CURRENT_DATE)`,
+      [employeeId, resign_date]);
+    done.payroll_drafts = pr.rowCount;
+
     await client.query('COMMIT');
 
     console.log(`[offboard] ${emp.name} (${emp.employee_code}) ออกแล้ว — ` +

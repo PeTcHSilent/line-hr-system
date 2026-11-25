@@ -200,11 +200,37 @@ async function calculatePayslip(employeeId, year, month) {
   };
 }
 
+
+/**
+ * เงื่อนไข "แถว payroll ที่ควรเห็น" (ใช้กับ alias pr + e)
+ *  - พนักงานที่ยังทำงานอยู่ → เห็นเสมอ
+ *  - คนที่ออกแล้ว → เห็นเฉพาะ (ก) เดือนที่ออก หรือก่อนหน้า (ยังต้องจ่ายเงินเดือนงวดสุดท้าย)
+ *                          (ข) แถวที่ยืนยัน/จ่ายแล้ว (เก็บเป็นประวัติ ห้ามหาย)
+ *  แถว draft ของคนที่ออกไปก่อนเดือนนั้น = ขยะ ไม่แสดง ไม่นับ ไม่ Mark as Paid
+ */
+const PAYROLL_VISIBLE_SQL =
+  "(e.is_active = TRUE OR pr.status <> 'draft'" +
+  " OR (e.resign_date IS NOT NULL AND e.resign_date >= make_date(pr.year, pr.month, 1)))";
+
+/** ลบแถว draft ของคนที่ออกไปแล้ว (ทั้งเดือนที่ระบุ หรือทุกเดือนถ้าไม่ระบุ) */
+async function purgeResignedDrafts(year = null, month = null) {
+  const { rowCount } = await db.query(
+    `DELETE FROM payroll_records pr USING employees e
+      WHERE e.id = pr.employee_id
+        AND ($1::int IS NULL OR (pr.year = $1 AND pr.month = $2))
+        AND NOT ${PAYROLL_VISIBLE_SQL}`,
+    [year, month]
+  );
+  return rowCount;
+}
+
 /**
  * Generate payroll — คำนวณ + บันทึก payroll_records ทั้งบริษัท
  */
 async function generatePayroll(year, month, force = false) {
   // รวม employees ที่ active ทั้งหมด (ไม่ว่าจะมี salary หรือไม่)
+  // เคลียร์แถว draft ของคนที่ออกไปแล้วก่อน (เคยถูกสร้างไว้ตอนยังทำงานอยู่)
+  await purgeResignedDrafts(year, month);
   const empResult = await db.query(
     'SELECT id FROM employees WHERE is_active = TRUE'
   );
@@ -279,7 +305,7 @@ async function getPayroll(year, month) {
     ' JOIN employees e ON e.id = pr.employee_id' +
     ' LEFT JOIN departments d ON d.id = e.department_id' +
     ' LEFT JOIN branches b ON b.id = e.branch_id' +
-    ' WHERE pr.year = $1 AND pr.month = $2' +
+    ' WHERE pr.year = $1 AND pr.month = $2 AND ' + PAYROLL_VISIBLE_SQL +
     ' ORDER BY d.name, e.name',
     [year, month]
   );
@@ -419,7 +445,7 @@ async function sendPayslipsViaLine(year, month, opts = {}) {
               e.name AS employee_name
        FROM payroll_records pr
        JOIN employees e ON e.id = pr.employee_id
-       WHERE pr.year = $1 AND pr.month = $2
+       WHERE pr.year = $1 AND pr.month = $2 AND ${PAYROLL_VISIBLE_SQL}
          AND ($3::int IS NULL OR e.id = $3)
        ORDER BY e.id
        LIMIT 1`,
@@ -579,7 +605,7 @@ async function exportPayrollExcel(year, month) {
      FROM payroll_records pr
      JOIN employees e ON e.id = pr.employee_id
      LEFT JOIN departments d ON d.id = e.department_id
-     WHERE pr.year = $1 AND pr.month = $2
+     WHERE pr.year = $1 AND pr.month = $2 AND ${PAYROLL_VISIBLE_SQL}
      ORDER BY d.name, e.name`,
     [year, month]
   );
@@ -1317,8 +1343,12 @@ async function bulkUpdatePayrollStatus(year, month, status) {
   const VALID = ['draft', 'confirmed', 'paid'];
   if (!VALID.includes(status)) throw new Error(`status ต้องเป็น: ${VALID.join(', ')}`);
   const { rowCount } = await db.query(
-    `UPDATE payroll_records SET status=$3, updated_at=NOW()
-     WHERE year=$1 AND month=$2 AND status != $3`,
+    `UPDATE payroll_records pr SET status=$3, updated_at=NOW()
+       FROM employees e
+      WHERE e.id = pr.employee_id
+        AND pr.year=$1 AND pr.month=$2 AND pr.status != $3
+        AND NOT ($3 = 'confirmed' AND pr.status = 'paid')   -- Confirm All ห้ามดึงสลิปที่จ่ายแล้วกลับ
+        AND ${PAYROLL_VISIBLE_SQL}`,
     [year, month, status]
   );
   return rowCount;
@@ -1326,5 +1356,6 @@ async function bulkUpdatePayrollStatus(year, month, status) {
 
 module.exports = { calculatePayslip, generatePayroll, getPayroll, getPayslip,
   updatePayrollStatus, bulkUpdatePayrollStatus, getPayrollSettings,
+  purgeResignedDrafts, PAYROLL_VISIBLE_SQL,
   sendPayslipsViaLine, isRealSendEnabled, getAdminLineTargets,
   exportPayrollExcel, exportWageSheet };
