@@ -176,7 +176,8 @@ router.patch('/:id/set-line', requireAuth, async (req, res) => {
 });
 
 // ── GET /api/employee/notify-targets ── สำหรับ Sales Bot sync ──
-// คืนรายชื่อพนักงานแผนก Sales + Admin (ใช้ X-Sync-Key ป้องกัน)
+// คืนรายชื่อพนักงานแผนก Sales + Admin + Account (ใช้ X-Sync-Key ป้องกัน)
+//   Account = พนักงานธุรการ → ระบบ Sales ให้สิทธิ์ 'clerk' (ใช้ได้เฉพาะเครื่องมือเอกสาร)
 // ⚠️ ต้องอยู่ก่อน /:id ไม่งั้น Express จะจับ notify-targets เป็น id
 router.get('/notify-targets', async (req, res) => {
   try {
@@ -197,7 +198,7 @@ router.get('/notify-targets', async (req, res) => {
              d.name AS department_name
       FROM   employees e
       LEFT JOIN departments d ON e.department_id = d.id
-      WHERE  d.name IN ('Sales', 'Admin')
+      WHERE  d.name IN ('Sales', 'Admin', 'Account')
       ORDER  BY UPPER(e.employee_code), e.is_active DESC, e.id DESC
     `);
     res.json({ employees: r.rows, total: r.rows.length });
