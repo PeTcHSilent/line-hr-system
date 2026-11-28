@@ -64,18 +64,65 @@ async function getPayrollSettings() {
 }
 
 /**
+ * เงินเดือนตามวันทำงานจริง (เข้า/ออกระหว่างเดือน) — ฟังก์ชันล้วน ทดสอบได้โดยไม่ต้องมี DB
+ *
+ * สูตร: (เงินเดือน ÷ 30) × วันปฏิทินที่เป็นพนักงานในเดือนนั้น
+ *   ช่วงที่นับ = max(วันเริ่มงาน, วันที่ 1) → min(วันทำงานวันสุดท้าย, สิ้นเดือน)
+ *   ❗ อยู่ครบทั้งเดือน = เงินเดือนเต็ม (ไม่ใช่ 31/30) — ตามที่บริษัทจ่ายรายเดือนปกติ
+ *   ❗ ไม่เกิน 30 วัน — เดือน 31 วัน เข้างานวันที่ 2 = 30 วัน = เต็มเดือนพอดี
+ *
+ * @returns {{paid:number, days:number|null, full:boolean, note:string}}
+ */
+function prorateSalary(salary, year, month, hireDate, resignDate) {
+  const ymd = d => {
+    if (!d) return null;
+    const x = d instanceof Date ? d : new Date(d);
+    if (isNaN(x)) return null;
+    // ❗ pg คืน DATE เป็น Date เวลาเที่ยงคืน "ตามเครื่อง" — ใช้วันที่ local ไม่ใช่ UTC ไม่งั้นเลื่อน 1 วันบน Railway(+0)/เครื่องไทย(+7)
+    return Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  };
+  const DAY = 86400000;
+  const mStart = Date.UTC(year, month - 1, 1);
+  const mEnd   = Date.UTC(year, month, 0);
+  const hire   = ymd(hireDate), resign = ymd(resignDate);
+  const from   = hire   && hire   > mStart ? hire   : mStart;
+  const to     = resign && resign < mEnd   ? resign : mEnd;
+  const fmt = t => { const d = new Date(t); return `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear() + 543}`; };
+
+  if (from === mStart && to === mEnd) return { paid: salary, days: null, full: true, note: '' };
+  if (to < from) {
+    return { paid: 0, days: 0, full: false,
+             note: hire && hire > mEnd ? `เริ่มงาน ${fmt(hire)} (หลังเดือนนี้)` : `ออกแล้ว ${fmt(resign)}` };
+  }
+  const days = Math.min(30, Math.round((to - from) / DAY) + 1);
+  if (days >= 30) return { paid: salary, days: null, full: true, note: '' };   // ครบ 30 วัน = เต็มเดือน
+  const paid = Math.round(salary / 30 * days * 100) / 100;
+  const parts = [];
+  if (from !== mStart) parts.push(`เริ่มงาน ${fmt(from)}`);
+  if (to   !== mEnd)   parts.push(`ทำงานวันสุดท้าย ${fmt(to)}`);
+  return { paid, days, full: false, note: `${parts.join(' · ')} — คิด ${days} วัน (${salary.toLocaleString('th-TH')} ÷ 30 × ${days})` };
+}
+
+/**
  * คำนวณ payslip ของพนักงาน 1 คน สำหรับเดือนที่ระบุ
  * ไม่บันทึกลงฐานข้อมูล — ใช้สำหรับ preview
  */
 async function calculatePayslip(employeeId, year, month) {
+  // ❗ คนที่ลาออก "ในเดือนนี้หรือหลังจากนั้น" ยังต้องคิดเงินงวดสุดท้ายได้ (ถึงจะ is_active = FALSE แล้ว)
   const empResult = await db.query(
-    'SELECT id, name, employee_code, salary, COALESCE(deduct_absent, TRUE) AS deduct_absent FROM employees WHERE id = $1 AND is_active = TRUE',
-    [employeeId]
+    `SELECT id, name, employee_code, salary, hire_date, resign_date, is_active,
+            COALESCE(deduct_absent, TRUE) AS deduct_absent
+       FROM employees
+      WHERE id = $1
+        AND (is_active = TRUE OR (resign_date IS NOT NULL AND resign_date >= make_date($2, $3, 1)))`,
+    [employeeId, year, month]
   );
   const emp = empResult.rows[0];
   if (!emp) throw new Error('ไม่พบพนักงาน');
 
-  const salary       = parseFloat(emp.salary || 0);
+  const baseSalary   = parseFloat(emp.salary || 0);              // เงินเดือนเต็มตามสัญญา
+  const pro          = prorateSalary(baseSalary, year, month, emp.hire_date, emp.is_active ? null : emp.resign_date);
+  const salary       = pro.paid;                                 // ค่าจ้างงวดนี้ (ตามวันทำงานจริง)
   const deductAbsent = emp.deduct_absent !== false; // TRUE = หักเงินรายวันเมื่อขาดงาน
 
   // อัตราตัวคูณ OT จาก settings
@@ -152,10 +199,11 @@ async function calculatePayslip(employeeId, year, month) {
   // ภาษีก้าวหน้าตาม กม. ไทย (ไม่ใช้ flat rate อีกต่อไป)
   const taxWithholding = calcProgressiveTax(salary + otPay); // ไม่รวม bonus ในฐานภาษี (ปรับได้)
   // หักสาย = จำนวนวันสาย × (เงินเดือน / 30)
-  const lateDeduction   = Math.round(lateDays   * (salary / 30) * 100) / 100;
+  // ❗ อัตรารายวันคิดจากเงินเดือนเต็ม (baseSalary) เสมอ — คนเข้ากลางเดือนวันละเท่ากับคนอื่น
+  const lateDeduction   = Math.round(lateDays   * (baseSalary / 30) * 100) / 100;
   // หักขาด = จำนวนวันขาด × (เงินเดือน / 30) — เฉพาะพนักงานที่ deductAbsent = TRUE
   const absentDeduction = deductAbsent
-    ? Math.round(absentDays * (salary / 30) * 100) / 100
+    ? Math.round(absentDays * (baseSalary / 30) * 100) / 100
     : 0;
   const totalDeduction = socialSecurity + providentFund + taxWithholding + lateDeduction + absentDeduction + otherDeduction;
   const netIncome      = grossIncome - totalDeduction;
@@ -167,7 +215,10 @@ async function calculatePayslip(employeeId, year, month) {
     employee_name:  emp.name,
     employee_code:  emp.employee_code,
     year, month,
-    salary:          round(salary),
+    salary:          round(salary),           // ค่าจ้างที่จ่ายจริงงวดนี้
+    base_salary:     round(baseSalary),       // เงินเดือนเต็ม
+    paid_days:       pro.days,                // null = เต็มเดือน
+    pay_period_note: pro.note,
     ot_pay:          round(otPay),
     ot_hours:              round(otHours),
     weekday_ot_hours:      round(weekdayOtHours),
@@ -231,8 +282,16 @@ async function generatePayroll(year, month, force = false) {
   // รวม employees ที่ active ทั้งหมด (ไม่ว่าจะมี salary หรือไม่)
   // เคลียร์แถว draft ของคนที่ออกไปแล้วก่อน (เคยถูกสร้างไว้ตอนยังทำงานอยู่)
   await purgeResignedDrafts(year, month);
+  // + คนที่ลาออกในเดือนนี้ (ยังต้องจ่ายงวดสุดท้ายตามวันทำงานจริง)
   const empResult = await db.query(
-    'SELECT id FROM employees WHERE is_active = TRUE'
+    // ❗ คนที่วันเริ่มงานอยู่หลังเดือนนี้ (บันทึกพนักงานไว้ล่วงหน้า) ยังไม่ต้องมีแถวเงินเดือน
+    `SELECT id FROM employees
+      WHERE (is_active = TRUE
+             AND (hire_date IS NULL OR hire_date < (make_date($1, $2, 1) + INTERVAL '1 month')))
+         OR (resign_date IS NOT NULL
+             AND resign_date >= make_date($1, $2, 1)
+             AND resign_date <  (make_date($1, $2, 1) + INTERVAL '1 month'))`,
+    [year, month]
   );
   const results = [];
 
@@ -285,6 +344,15 @@ async function generatePayroll(year, month, force = false) {
       ]
     );
     } // end else
+    // ข้อมูลการคิดตามวันทำงานจริง (migration v39) — แยก UPDATE ไว้ ไม่ต้องแตะ INSERT ยาว ๆ ด้านบน
+    try {
+      await db.query(
+        `UPDATE payroll_records SET base_salary=$4, paid_days=$5, pay_period_note=NULLIF($6,'')
+          WHERE employee_id=$1 AND year=$2 AND month=$3 ${force ? '' : "AND status='draft'"}`,
+        [p.employee_id, year, month, p.base_salary, p.paid_days, p.pay_period_note]);
+    } catch (e) {
+      if (!/base_salary|paid_days|pay_period_note/.test(e.message)) throw e;   // ยังไม่ได้รัน v39 → ข้าม
+    }
     results.push(p);
   }
   return results;
@@ -733,7 +801,8 @@ async function exportPayrollExcel(year, month) {
     const allow   = Math.max(0, gross - salary - bonus - otPay);
     const otInfo  = otMap[r.employee_id] || { weekday:0, holiday:0, total:0 };
     const otHrs   = otInfo.total;
-    const otRate  = salary > 0 ? salary / 30 / 8 : 0;
+    const baseSal = parseFloat(r.base_salary || r.salary || 0);   // อัตรา OT คิดจากเงินเดือนเต็ม
+    const otRate  = baseSal > 0 ? baseSal / 30 / 8 : 0;
 
     // Remarks: OT breakdown
     const parts = [];
@@ -1240,7 +1309,8 @@ async function exportWageSheet(year, month) {
     const net         = fmt2(r.net_income);
     const wdOtH       = fmt2(r.weekday_ot_hours);
     const hdOtH       = fmt2(r.holiday_ot_hours);
-    const otRate      = salary > 0 ? Math.round((salary / 30 / 8) * 1.5 * 100) / 100 : 0;
+    const baseSal     = parseFloat(r.base_salary || r.salary || 0);   // อัตรา OT คิดจากเงินเดือนเต็ม
+    const otRate      = baseSal > 0 ? Math.round((baseSal / 30 / 8) * 1.5 * 100) / 100 : 0;
     const specialNote = r.special_allowance_note || '';
 
     // Remark
@@ -1354,7 +1424,7 @@ async function bulkUpdatePayrollStatus(year, month, status) {
   return rowCount;
 }
 
-module.exports = { calculatePayslip, generatePayroll, getPayroll, getPayslip,
+module.exports = { calculatePayslip, generatePayroll, prorateSalary, getPayroll, getPayslip,
   updatePayrollStatus, bulkUpdatePayrollStatus, getPayrollSettings,
   purgeResignedDrafts, PAYROLL_VISIBLE_SQL,
   sendPayslipsViaLine, isRealSendEnabled, getAdminLineTargets,
