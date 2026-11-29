@@ -70,6 +70,16 @@
   /* History */
   .history-body { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 
+  /* เลือกเดือน */
+  .month-nav { display:flex; gap:8px; align-items:center; }
+  .month-nav button { border:1px solid #e8ecf0; background:#fff; border-radius:10px; width:40px; height:40px; font-size:18px; color:#374151; }
+  .month-nav button:disabled { opacity:.35; }
+  .month-nav select { flex:1; height:40px; border:1px solid #e8ecf0; border-radius:10px; padding:0 10px; font-family:inherit; font-size:14px; background:#fff; }
+  .type-row { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+  .type-chip { background:#fff; border:1px solid #e8ecf0; border-radius:10px; padding:8px; text-align:center; font-size:11px; color:#6b7280; }
+  .type-chip b { display:block; font-size:16px; color:#111827; }
+  .status-filter { height:36px; border:1px solid #e8ecf0; border-radius:10px; padding:0 10px; font-family:inherit; font-size:13px; background:#fff; }
+
   /* Summary bar */
   .sum-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 4px; }
   .sum-card { background: #fff; border-radius: 10px; padding: 10px 12px; text-align: center; border: 1px solid #e8ecf0; }
@@ -191,12 +201,28 @@
 <!-- ===== TAB: HISTORY ===== -->
 <div class="page" id="tab-history">
   <div class="history-body">
-    <!-- Summary -->
+    <!-- เลือกเดือน (ดูย้อนหลังได้ 24 เดือน) -->
+    <div class="month-nav">
+      <button id="m-prev" onclick="shiftMonth(-1)" title="เดือนก่อน">‹</button>
+      <select id="h-month" onchange="loadHistory()"></select>
+      <button id="m-next" onclick="shiftMonth(1)" title="เดือนถัดไป">›</button>
+    </div>
+    <!-- Summary (ของเดือนที่เลือก) -->
     <div class="sum-row">
       <div class="sum-card"><div class="num num-pending"  id="h-pending">—</div><div class="lbl">รอ อนุมัติ</div></div>
       <div class="sum-card"><div class="num num-approved" id="h-approved">—</div><div class="lbl">อนุมัติแล้ว</div></div>
       <div class="sum-card"><div class="num num-hours"    id="h-hours">—</div><div class="lbl">รวม OT ชม.</div></div>
     </div>
+    <div class="type-row">
+      <div class="type-chip">OT วันทำงาน (อนุมัติ)<b id="h-weekday">0</b>ชม.</div>
+      <div class="type-chip">OT วันหยุด (อนุมัติ)<b id="h-holiday">0</b>ชม.</div>
+    </div>
+    <select class="status-filter" id="h-status" onchange="renderHistory()">
+      <option value="">ทุกสถานะ</option>
+      <option value="pending">รอ อนุมัติ</option>
+      <option value="approved">อนุมัติแล้ว</option>
+      <option value="rejected">ไม่อนุมัติ</option>
+    </select>
     <!-- List -->
     <div id="history-list">
       <div class="loading">กำลังโหลด...</div>
@@ -330,63 +356,105 @@ async function submitOT() {
   }
 }
 
-// ---- Load history ----
+// ---- Load history (รายเดือน) ----
+const TH_MONTHS = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+let _otRecords = [], _monthCounts = null;
+
+function buildMonthOptions() {
+  const sel = document.getElementById('h-month');
+  const keep = sel.value, now = new Date();
+  let html = '';
+  for (let i = 0; i < 24; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const y = d.getFullYear(), m = d.getMonth() + 1, k = `${y}-${m}`;
+    const n = _monthCounts?.[k];
+    html += `<option value="${k}">${TH_MONTHS[m - 1]} ${y + 543}${n ? ` · ${n} รายการ` : ''}</option>`;
+  }
+  sel.innerHTML = html;
+  sel.value = keep || `${now.getFullYear()}-${now.getMonth() + 1}`;
+}
+function updateMonthNav() {
+  const sel = document.getElementById('h-month');
+  document.getElementById('m-next').disabled = sel.selectedIndex <= 0;
+  document.getElementById('m-prev').disabled = sel.selectedIndex >= sel.options.length - 1;
+}
+function shiftMonth(step) {              // -1 = เดือนก่อน, +1 = เดือนถัดไป (ตัวเลือกเรียงใหม่ → เก่า)
+  const sel = document.getElementById('h-month');
+  const i = sel.selectedIndex - step;
+  if (i < 0 || i >= sel.options.length) return;
+  sel.selectedIndex = i;
+  loadHistory();
+}
+
 async function loadHistory() {
   const list = document.getElementById('history-list');
   list.innerHTML = '<div class="loading">กำลังโหลด...</div>';
-  if (!employeeId) {
-    list.innerHTML = '<div class="loading">กรุณารอสักครู่...</div>';
+  // ❗ กดแท็บประวัติก่อนโหลดข้อมูลพนักงานเสร็จ — เดิมค้าง "กรุณารอสักครู่..." ตลอดไป ไม่โหลดซ้ำ
+  //    ตอนนี้รอให้ init เสร็จก่อนแล้วโหลดต่อเอง
+  if (!lineUserId) { try { await _initPromise; } catch (_) {} }
+  if (!lineUserId) {
+    list.innerHTML = '<div class="loading" style="color:#ef4444;">ยังไม่ได้เข้าสู่ระบบ LINE — ปิดแล้วเปิดหน้านี้ใหม่</div>';
     return;
   }
+  const sel = document.getElementById('h-month');
+  if (!sel.options.length) buildMonthOptions();
+  updateMonthNav();
+  const [year, month] = sel.value.split('-');
 
   try {
-    const cy = new Date().getFullYear();
-    // ❗ เดิมเรียก /api/ot?employee_id=... ซึ่งเป็น endpoint ฝั่ง Admin
-    //    (ใส่ employee_id เลขไหนก็ดู OT ของคนนั้นได้) — ย้ายมาใช้ /mine
-    //    ที่ผูกกับ line_user_id ของผู้ใช้เอง ดูได้เฉพาะของตัวเอง
-    const res  = await fetch(`/api/ot/mine?line_user_id=${encodeURIComponent(lineUserId)}&year=${cy}`);
-    const data = await res.json();
-    const records = Array.isArray(data?.records) ? data.records : [];
-    const sum     = data?.summary || {};
+    // ❗ ใช้ /mine ที่ผูกกับ line_user_id ของผู้ใช้เอง — ดูได้เฉพาะของตัวเอง
+    const res  = await fetch(`/api/ot/mine?line_user_id=${encodeURIComponent(lineUserId)}&year=${year}&month=${month}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error || `โหลดไม่สำเร็จ (HTTP ${res.status})`);
+    _otRecords = Array.isArray(data?.records) ? data.records : [];
+    const sum  = data?.summary || {};
 
-    // Summary — ใช้ค่าที่ server คำนวณมาให้ ถ้าไม่มีค่อยนับเอง
-    const pending  = sum.pending  ?? records.filter(r => r.status === 'pending').length;
-    const approved = sum.approved ?? records.filter(r => r.status === 'approved').length;
-    const hours    = sum.total_approved_hours ?? records
-      .filter(r => r.status === 'approved')
-      .reduce((s, r) => s + parseFloat(r.total_hours || 0), 0);
-    document.getElementById('h-pending').textContent  = pending;
-    document.getElementById('h-approved').textContent = approved;
-    document.getElementById('h-hours').textContent    = Number(hours).toFixed(1);
-
-    if (!records.length) {
-      list.innerHTML = `
-        <div class="empty-state">
-          <div class="empty-icon">⏱</div>
-          <div class="empty-text">ยังไม่มีประวัติ OT ในปีนี้</div>
-        </div>`;
-      return;
+    if (!_monthCounts && Array.isArray(data.months)) {          // จำนวนรายการต่อเดือน (โชว์ในตัวเลือก)
+      _monthCounts = {};
+      data.months.forEach(x => { _monthCounts[`${x.y}-${x.m}`] = x.n; });
+      buildMonthOptions();
     }
 
-    const statusMap = { pending:'รอ อนุมัติ', approved:'อนุมัติแล้ว', rejected:'ไม่อนุมัติ' };
-    const fmtDate = s => s ? new Date(s).toLocaleDateString('th-TH', { weekday:'short', day:'numeric', month:'short', year:'numeric' }) : '—';
-
-    list.innerHTML = records.map(r => `
-      <div class="ot-item">
-        <div class="ot-item-top">
-          <div class="ot-date">${fmtDate(r.ot_date)}</div>
-          <span class="ot-badge ot-${r.status}">${statusMap[r.status] || r.status}</span>
-        </div>
-        <div class="ot-item-detail">
-          <span>🕐 ${(r.start_time||'').slice(0,5)} – ${(r.end_time||'').slice(0,5)}</span>
-          <span>⏱ <strong>${parseFloat(r.total_hours||0).toFixed(1)} ชม.</strong></span>
-        </div>
-        ${r.reason ? `<div class="ot-reason">${r.reason}</div>` : ''}
-      </div>
-    `).join('');
+    document.getElementById('h-pending').textContent  = sum.pending  ?? 0;
+    document.getElementById('h-approved').textContent = sum.approved ?? 0;
+    document.getElementById('h-hours').textContent    = Number(sum.total_approved_hours || 0).toFixed(1);
+    const bt = sum.approved_hours_by_type || {};
+    document.getElementById('h-weekday').textContent = Number(bt.weekday || 0).toFixed(1);
+    document.getElementById('h-holiday').textContent = Number(bt.holiday || 0).toFixed(1);
+    renderHistory();
   } catch (err) {
     list.innerHTML = `<div class="loading" style="color:#ef4444;">${err.message}</div>`;
   }
+}
+
+function renderHistory() {
+  const list = document.getElementById('history-list');
+  const st = document.getElementById('h-status').value;
+  const records = st ? _otRecords.filter(r => r.status === st) : _otRecords;
+  const [y, m] = document.getElementById('h-month').value.split('-');
+  if (!records.length) {
+    list.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">⏱</div>
+        <div class="empty-text">ไม่มีรายการ OT${st ? 'ที่ตรงกับสถานะนี้' : ''} ใน${TH_MONTHS[m - 1]} ${Number(y) + 543}</div>
+      </div>`;
+    return;
+  }
+  const statusMap = { pending:'รอ อนุมัติ', approved:'อนุมัติแล้ว', rejected:'ไม่อนุมัติ' };
+  const fmtDate = s => s ? new Date(s).toLocaleDateString('th-TH', { weekday:'short', day:'numeric', month:'short', year:'numeric' }) : '—';
+  list.innerHTML = records.map(r => `
+    <div class="ot-item">
+      <div class="ot-item-top">
+        <div class="ot-date">${fmtDate(r.ot_date)}${r.ot_type === 'holiday' ? ' <span style="font-size:11px;color:#d97706">· วันหยุด</span>' : ''}</div>
+        <span class="ot-badge ot-${r.status}">${statusMap[r.status] || r.status}</span>
+      </div>
+      <div class="ot-item-detail">
+        <span>🕐 ${(r.start_time||'').slice(0,5)} – ${(r.end_time||'').slice(0,5)}</span>
+        <span>⏱ <strong>${parseFloat(r.total_hours||0).toFixed(1)} ชม.</strong></span>
+      </div>
+      ${r.reason ? `<div class="ot-reason">${r.reason.replace(/</g,'&lt;')}</div>` : ''}
+    </div>
+  `).join('');
 }
 
 // ---- Helpers ----
@@ -402,7 +470,7 @@ function showOverlay(show) {
   document.getElementById('submit-btn').disabled = show;
 }
 
-init();
+const _initPromise = init();
 </script>
 </body>
 </html>
