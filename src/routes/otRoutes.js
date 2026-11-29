@@ -133,33 +133,53 @@ router.get('/monthly-breakdown', requireAuth, async (req, res) => {
 // GET /api/ot/mine - OT of a specific employee (LIFF Profile)
 router.get('/mine', resolveLineUser, async (req, res) => {
   try {
-    const { line_user_id, year } = req.query;
+    // ?year=2026&month=11 → ทั้งเดือน (ไม่จำกัดจำนวน) — หน้าประวัติ OT รายเดือน
+    // ?year=2026 (ไม่ส่ง month) → 20 รายการล่าสุดของปี (แบบเดิม — หน้าโปรไฟล์ใช้อยู่)
+    const { line_user_id, year, month } = req.query;
     if (!line_user_id) return res.status(400).json({ error: 'ต้องระบุ line_user_id' });
     const emp = await employeeService.findByLineId(line_user_id);
     if (!emp) return res.status(404).json({ error: 'ไม่พบพนักงาน' });
 
     const db = require('../db');
     const y = year ? parseInt(year) : null;
+    const m = month ? parseInt(month) : null;
+    if (m !== null && (!(m >= 1 && m <= 12) || !y)) return res.status(400).json({ error: 'เดือนไม่ถูกต้อง' });
     const result = await db.query(
       'SELECT id, ot_date, ot_type, start_time, end_time, total_hours, status, reason, created_at ' +
       'FROM ot_records ' +
       'WHERE employee_id = $1 ' +
       'AND ($2::int IS NULL OR EXTRACT(YEAR FROM ot_date) = $2) ' +
-      'ORDER BY ot_date DESC LIMIT 20',
-      [emp.id, y]
+      'AND ($3::int IS NULL OR EXTRACT(MONTH FROM ot_date) = $3) ' +
+      (m ? 'ORDER BY ot_date DESC, start_time DESC' : 'ORDER BY ot_date DESC LIMIT 20'),
+      [emp.id, y, m]
     );
     const rows = result.rows;
     const approved = rows.filter(r => r.status === 'approved');
-    const totalHours = approved.reduce((s, r) => s + parseFloat(r.total_hours || 0), 0);
+    const hrs = list => Math.round(list.reduce((s, r) => s + parseFloat(r.total_hours || 0), 0) * 10) / 10;
+    const typeOf = r => r.ot_type || 'weekday';
+
+    // เดือนที่มี OT (ไว้ทำตัวเลือกย้อนหลัง) — 24 เดือนล่าสุด
+    const monthsRes = await db.query(
+      `SELECT EXTRACT(YEAR FROM ot_date)::int AS y, EXTRACT(MONTH FROM ot_date)::int AS m, COUNT(*)::int AS n
+         FROM ot_records WHERE employee_id = $1 AND ot_date >= (CURRENT_DATE - INTERVAL '24 months')
+        GROUP BY 1, 2 ORDER BY 1 DESC, 2 DESC`, [emp.id]);
+
     res.json({
       employee_id: emp.id,
       records: rows,
+      months: monthsRes.rows,
       summary: {
         total: rows.length,
         approved: approved.length,
         pending: rows.filter(r => r.status === 'pending').length,
         rejected: rows.filter(r => r.status === 'rejected').length,
-        total_approved_hours: Math.round(totalHours * 10) / 10,
+        total_approved_hours: hrs(approved),
+        // ชั่วโมงที่อนุมัติ แยกตามประเภท (ot_records.ot_type มีแค่ weekday / holiday)
+        approved_hours_by_type: {
+          weekday: hrs(approved.filter(r => typeOf(r) !== 'holiday')),
+          holiday: hrs(approved.filter(r => typeOf(r) === 'holiday')),
+        },
+        pending_hours: hrs(rows.filter(r => r.status === 'pending')),
       },
     });
   } catch (err) { res.status(500).json({ error: err.message }); }
