@@ -2334,6 +2334,13 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0
             <span style="font-size:11px;color:#6b7280;">(salary ÷ 30 × วันขาด)</span>
           </label>
         </div>
+        <div class="form-group" style="display:flex;align-items:center;gap:10px;padding-top:22px;">
+          <input type="checkbox" id="f-withhold-tax" checked style="width:18px;height:18px;cursor:pointer;">
+          <label for="f-withhold-tax" class="form-label" style="margin:0;cursor:pointer;">
+            หัก<strong>ภาษี ณ ที่จ่าย</strong>จากเงินเดือน<br>
+            <span style="font-size:11px;color:#6b7280;">(ไม่ติ๊ก = พนักงานยื่น/ชำระภาษีเอง)</span>
+          </label>
+        </div>
         <div class="form-group">
           <label class="form-label">วันเริ่มงาน</label>
           <input type="date" id="f-start-date">
@@ -3473,6 +3480,7 @@ function openAddModal() {
   // พนักงานใหม่ยังไม่มีเงินเดือน → ไปตั้งที่หน้าเงินเดือนพนักงานหลังบันทึก
   setSalaryView(null, true);
   document.getElementById('f-deduct-absent').checked = true; // default: หักเงินรายวัน
+  document.getElementById('f-withhold-tax').checked = true;   // default: หักภาษี ณ ที่จ่าย
   document.getElementById('f-notify-attendance').checked = true; // default: แจ้งเตือนเข้า-ออกงาน
   const ng = document.getElementById('f-notify-group');
   if (ng) ng.style.display = 'none'; // POST ยังไม่รับฟิลด์นี้ — ตั้งทีหลังที่หน้าแก้ไข
@@ -3533,6 +3541,7 @@ async function openEditModal(id) {
   document.getElementById('f-start-date').value = emp.hire_date ? emp.hire_date.slice(0,10) : '';
   // checkbox หักเงินขาดงาน (default TRUE ถ้าไม่มีค่า)
   document.getElementById('f-deduct-absent').checked = emp.deduct_absent !== false;
+  document.getElementById('f-withhold-tax').checked  = emp.withhold_tax !== false;
   document.getElementById('f-notify-attendance').checked = emp.notify_attendance !== false;
   const notifyGroup = document.getElementById('f-notify-group');
   if (notifyGroup) notifyGroup.style.display = 'flex';
@@ -3621,6 +3630,7 @@ async function saveEmployee() {
     //    ถ้าส่งมาด้วยจะทับค่าที่ปรับไว้ที่หน้านั้น และไม่มีประวัติการปรับ
     hire_date: document.getElementById('f-start-date').value || null,
     deduct_absent: document.getElementById('f-deduct-absent').checked,
+    withhold_tax: document.getElementById('f-withhold-tax').checked,
     notify_attendance: document.getElementById('f-notify-attendance').checked,
   };
   // is_active: เฉพาะตอน edit (ค่าจาก dropdown สถานะ)
@@ -5654,7 +5664,13 @@ function renderPayroll() {
     </td>
     <td style="text-align:right;font-family:monospace;">-${fmt(r.social_security)}</td>
     <td style="text-align:right;font-family:monospace;">-${fmt(r.provident_fund)}</td>
-    <td style="text-align:right;font-family:monospace;">-${fmt(r.tax_withholding)}</td>
+    <td style="text-align:right;font-family:monospace;">
+      <button onclick="toggleWithholdTax(${r.employee_id},${r.withhold_tax!==false})"
+        title="${r.withhold_tax!==false?'คลิกเพื่อปิดการหักภาษี (พนักงานชำระเอง)':'คลิกเพื่อเปิดการหักภาษี ณ ที่จ่าย'}"
+        style="border:none;background:none;cursor:pointer;font-family:monospace;font-size:12px;padding:2px 6px;border-radius:4px;${r.withhold_tax!==false?'':'background:#f3f4f6;color:#9ca3af;'}">
+        ${r.withhold_tax!==false?'-'+fmt(r.tax_withholding):'ชำระเอง'}
+      </button>
+    </td>
     <td style="text-align:right;font-family:monospace;">
       <input type="number" value="${r.bonus||0}" min="0" step="100"
         style="width:80px;border:1px solid #d1d5db;border-radius:4px;padding:2px 6px;text-align:right;"
@@ -5790,6 +5806,30 @@ async function generatePayroll(force = false) {
     const d = await res.json();
     if (!res.ok) throw new Error(d.error || 'สร้างไม่สำเร็จ');
     toast(`✅ ${force ? 'Recalculate' : 'สร้าง Payroll'} สำเร็จ ${d.count||''} รายการ`);
+    loadPayroll();
+  } catch(err) { toast('❌ ' + err.message, 'error'); }
+}
+
+// เปิด/ปิด การหักภาษี ณ ที่จ่าย รายคน (migration v40)
+//   ❗ คำนวณใหม่เฉพาะแถวที่ยังเป็น "ร่าง" (force:false) — ใบที่ยืนยัน/จ่ายแล้วไม่ถูกแก้ย้อนหลัง
+async function toggleWithholdTax(employeeId, currentVal) {
+  const newVal = !currentVal;
+  const label = newVal ? 'เปิดการหักภาษี ณ ที่จ่าย' : 'ปิดการหักภาษี (พนักงานชำระภาษีเอง)';
+  if (!confirm(`${label} สำหรับพนักงานนี้?\n(คำนวณ Payroll ใหม่เฉพาะรายการที่ยังเป็นร่าง)`)) return;
+  try {
+    const empRes = await apiFetch(`${API}/api/employee/${employeeId}`, {
+      method: 'PUT', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ withhold_tax: newVal })
+    });
+    if (!empRes.ok) { const e = await empRes.json(); throw new Error(e.error||'อัปเดตไม่สำเร็จ'); }
+    const year  = parseInt(document.getElementById('pwl-year')?.value)  || new Date().getFullYear();
+    const month = parseInt(document.getElementById('pwl-month')?.value) || new Date().getMonth()+1;
+    const genRes = await apiFetch(`${API}/api/payroll/generate`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ year, month, force: false })
+    });
+    if (!genRes.ok) { const e = await genRes.json(); throw new Error(e.error||'คำนวณใหม่ไม่สำเร็จ'); }
+    toast(`✅ ${label} แล้ว`);
     loadPayroll();
   } catch(err) { toast('❌ ' + err.message, 'error'); }
 }

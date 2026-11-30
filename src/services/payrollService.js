@@ -111,7 +111,8 @@ async function calculatePayslip(employeeId, year, month) {
   // ❗ คนที่ลาออก "ในเดือนนี้หรือหลังจากนั้น" ยังต้องคิดเงินงวดสุดท้ายได้ (ถึงจะ is_active = FALSE แล้ว)
   const empResult = await db.query(
     `SELECT id, name, employee_code, salary, hire_date, resign_date, is_active,
-            COALESCE(deduct_absent, TRUE) AS deduct_absent
+            COALESCE(deduct_absent, TRUE) AS deduct_absent,
+            to_jsonb(employees) ->> 'withhold_tax' AS withhold_tax_raw
        FROM employees
       WHERE id = $1
         AND (is_active = TRUE OR (resign_date IS NOT NULL AND resign_date >= make_date($2, $3, 1)))`,
@@ -124,6 +125,8 @@ async function calculatePayslip(employeeId, year, month) {
   const pro          = prorateSalary(baseSalary, year, month, emp.hire_date, emp.is_active ? null : emp.resign_date);
   const salary       = pro.paid;                                 // ค่าจ้างงวดนี้ (ตามวันทำงานจริง)
   const deductAbsent = emp.deduct_absent !== false; // TRUE = หักเงินรายวันเมื่อขาดงาน
+  // หักภาษี ณ ที่จ่ายหรือไม่ (migration v40) — ยังไม่ได้รัน migration = หักตามปกติ
+  const withholdTax  = emp.withhold_tax_raw !== 'false';
 
   // อัตราตัวคูณ OT จาก settings
   const otRatesCfg = await settingsService.getOTRates();
@@ -194,10 +197,14 @@ async function calculatePayslip(employeeId, year, month) {
   // ประกันสังคม: เพดานแบบ 2 ระดับ
   // รายได้ ≤ 15,000 → สูงสุด 750 บาท | รายได้ ≥ 15,001 → สูงสุด 875 บาท
   const ssMax = salary <= 15000 ? 750 : 875;
-  const socialSecurity = Math.min(salary * cfg.ssRate, ssMax);
+  // ❗ ประกันสังคมชำระเป็นจำนวนเต็มบาทเท่านั้น — ทศนิยมตำแหน่งแรก ≥ 5 ปัดขึ้น, < 5 ปัดลง
+  //    เช่น 708.50 → 709 · 708.35 → 708 · 562.5 → 563
+  //    (+1e-9 กันเลขทศนิยมลอยตัว เช่น 14170 × 0.05 = 708.4999999 ที่ควรได้ 709)
+  const socialSecurity = Math.round(Math.min(salary * cfg.ssRate, ssMax) + 1e-9);
   const providentFund  = cfg.pfEnabled ? salary * cfg.pfRate : 0;
   // ภาษีก้าวหน้าตาม กม. ไทย (ไม่ใช้ flat rate อีกต่อไป)
-  const taxWithholding = calcProgressiveTax(salary + otPay); // ไม่รวม bonus ในฐานภาษี (ปรับได้)
+  // พนักงานที่เลือกชำระภาษีเอง (withhold_tax = FALSE) → ไม่หักภาษี ณ ที่จ่าย
+  const taxWithholding = withholdTax ? calcProgressiveTax(salary + otPay) : 0; // ไม่รวม bonus ในฐานภาษี (ปรับได้)
   // หักสาย = จำนวนวันสาย × (เงินเดือน / 30)
   // ❗ อัตรารายวันคิดจากเงินเดือนเต็ม (baseSalary) เสมอ — คนเข้ากลางเดือนวันละเท่ากับคนอื่น
   const lateDeduction   = Math.round(lateDays   * (baseSalary / 30) * 100) / 100;
@@ -239,6 +246,7 @@ async function calculatePayslip(employeeId, year, month) {
     late_days:        lateDays,
     absent_days:      absentDays,
     deduct_absent:    deductAbsent,
+    withhold_tax:     withholdTax,
     // อัตราที่ใช้ (แสดงบน payslip)
     ss_rate:    cfg.ssRate  * 100,
     pf_rate:    cfg.pfRate  * 100,
@@ -368,7 +376,8 @@ async function getPayroll(year, month) {
     '  e.branch_id,' +
     '  d.name AS department_name,' +
     '  b.name AS branch_name,' +
-    '  e.deduct_absent' +
+    '  e.deduct_absent,' +
+    "  (to_jsonb(e) ->> 'withhold_tax') <> 'false' AS withhold_tax" +
     ' FROM payroll_records pr' +
     ' JOIN employees e ON e.id = pr.employee_id' +
     ' LEFT JOIN departments d ON d.id = e.department_id' +

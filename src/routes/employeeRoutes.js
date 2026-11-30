@@ -280,7 +280,7 @@ router.post('/:id/rehire', requireAuth, async (req, res) => {
 router.put('/:id', requireAuth, async (req, res) => {
   try {
     const {
-      name, sex, phone_no, email, department_id, role, manager_id, salary, base_salary, deduct_absent,
+      name, sex, phone_no, email, department_id, role, manager_id, salary, base_salary, deduct_absent, withhold_tax,
       bank_name, bank_branch, bank_account_no, bank_account_name,
       probation_start_date, probation_end_date, probation_status, branch_id, hire_date, is_active,
       notify_attendance,
@@ -323,6 +323,7 @@ router.put('/:id', requireAuth, async (req, res) => {
       salary: salary !== undefined ? (parseFloat(salary) || 0) : undefined,
       base_salary: base_salary !== undefined ? (parseFloat(base_salary) || 0) : undefined,
       deduct_absent: deduct_absent !== undefined ? Boolean(deduct_absent) : undefined,
+      withhold_tax: withhold_tax !== undefined ? Boolean(withhold_tax) : undefined,
       bank_name, bank_branch, bank_account_no, bank_account_name,
       probation_start_date: probation_start_date || undefined,
       probation_end_date: probation_end_date || undefined,
