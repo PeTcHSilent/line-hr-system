@@ -198,7 +198,9 @@ router.get('/notify-targets', async (req, res) => {
              d.name AS department_name
       FROM   employees e
       LEFT JOIN departments d ON e.department_id = d.id
-      WHERE  d.name IN ('Sales', 'Admin', 'Account')
+      -- แผนกที่ใช้ระบบ Sales ได้: Management Team (ผู้บริหาร), Operation (ธุรการ), Sales
+      --   Admin / Account = ชื่อแผนกเดิม เก็บไว้เผื่อยังมีพนักงานค้างอยู่ในแผนกเก่า
+      WHERE  d.name IN ('Management Team', 'Operation', 'Sales', 'Admin', 'Account')
       ORDER  BY UPPER(e.employee_code), e.is_active DESC, e.id DESC
     `);
     res.json({ employees: r.rows, total: r.rows.length });
