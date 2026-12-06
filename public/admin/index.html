@@ -2298,8 +2298,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0
           <select id="f-dept"><option value="">ไม่ระบุ</option></select>
         </div>
         <div class="form-group">
-          <label class="form-label">สาขา</label>
-          <select id="f-branch"><option value="">— เลือกสาขา —</option></select>
+          <label class="form-label">สาขาหลัก</label>
+          <select id="f-branch" onchange="syncBranchExtra()"><option value="">— เลือกสาขา —</option></select>
+          <!-- สังกัดได้มากกว่า 1 แห่ง — เช็คอิน/เอาท์ได้ทุกที่ที่ติ๊กไว้ -->
+          <div style="margin-top:6px;font-size:12px;color:#64748b;">สังกัดเพิ่ม (เช็คอิน/เอาท์ได้ทุกที่ที่เลือก)</div>
+          <div id="f-branch-extra" style="display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px;font-size:13px;"></div>
         </div>
         <div class="form-group">
           <label class="form-label">ตำแหน่ง</label>
@@ -3401,7 +3404,7 @@ function renderEmpPage() {
       </div></td>
       <td><span class="badge ${e.sex==='M'?'badge-m':'badge-w'}">${e.sex==='M'?'ชาย':'หญิง'}</span></td>
       <td>${e.department_name || '—'}</td>
-      <td style="font-size:12px;">${e.branch_name || '—'}</td>
+      <td style="font-size:12px;">${empBranchNames(e)}</td>
       <td>${roleBadge(e.role)}</td>
       <td>${e.phone_no || '—'}</td>
       <td style="font-size:12px;">${e.email || '—'}</td>
@@ -3440,7 +3443,8 @@ function filterTable() {
     if (status === 'inactive' &&  active) return false;
     return (!kw     || e.name.toLowerCase().includes(kw) || e.employee_code.toLowerCase().includes(kw)) &&
            (!dept   || String(e.department_id) === dept) &&
-           (!branch || String(e.branch_id) === branch) &&
+           (!branch || String(e.branch_id) === branch ||
+            (e.branches || []).some(b => String(b.id) === branch)) &&
            (!role   || e.role === role);
   });
   renderTable(filtered);
@@ -3493,8 +3497,9 @@ function openAddModal() {
   const sg = document.getElementById('f-status-group');
   if (sg) sg.style.display = 'none'; // ซ่อนตอนเพิ่มพนักงานใหม่
   populateDeptModalSelect();
-  populateBranchModalSelect();
+  populateBranchModalSelect([]);
   document.getElementById('f-branch').value = '';
+  syncBranchExtra();
   openModal('emp-modal');
 }
 
@@ -3508,15 +3513,51 @@ function populateDeptModalSelect() {
   });
 }
 
-function populateBranchModalSelect() {
+function escBr(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function populateBranchModalSelect(extraIds = []) {
   const sel = document.getElementById('f-branch');
   if (!sel) return;
   sel.innerHTML = '<option value="">— เลือกสาขา —</option>';
-  allBranches.filter(b => b.is_active).forEach(b => {
+  const active = allBranches.filter(b => b.is_active);
+  active.forEach(b => {
     const opt = document.createElement('option');
     opt.value = b.id; opt.textContent = b.name;
     sel.appendChild(opt);
   });
+  const box = document.getElementById('f-branch-extra');
+  if (box) {
+    const set = new Set((extraIds || []).map(Number));
+    box.innerHTML = active.length
+      ? active.map(b => `<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+          <input type="checkbox" class="f-branch-x" value="${b.id}" ${set.has(b.id) ? 'checked' : ''}>${escBr(b.name)}</label>`).join('')
+      : '<span style="color:#9ca3af;">ยังไม่มีสาขา</span>';
+  }
+  syncBranchExtra();
+}
+/** สาขาหลักถูกนับว่าสังกัดอยู่แล้ว → ติ๊กให้และล็อกไว้ในรายการ "สังกัดเพิ่ม" */
+function syncBranchExtra() {
+  const main = document.getElementById('f-branch')?.value || '';
+  document.querySelectorAll('.f-branch-x').forEach(cb => {
+    const isMain = cb.value === main;
+    if (isMain) cb.checked = true;
+    cb.disabled = isMain;
+    cb.parentElement.style.opacity = isMain ? '.6' : '';
+    cb.parentElement.title = isMain ? 'สาขาหลัก' : '';
+  });
+}
+/** [สาขาหลัก, สาขาที่สังกัดเพิ่ม...] — ไม่เลือกสาขาหลักแต่ติ๊กไว้ → ตัวแรกที่ติ๊กเป็นสาขาหลัก */
+function collectBranchIds() {
+  const main = parseInt(document.getElementById('f-branch')?.value) || null;
+  const extra = [...document.querySelectorAll('.f-branch-x:checked')].map(cb => parseInt(cb.value));
+  const ids = main ? [main, ...extra.filter(x => x !== main)] : extra;
+  return [...new Set(ids)];
+}
+/** ชื่อทุกสาขาที่สังกัด สำหรับตาราง */
+function empBranchNames(e) {
+  const list = Array.isArray(e.branches) && e.branches.length ? e.branches.map(b => b.name) : (e.branch_name ? [e.branch_name] : []);
+  return list.length ? list.map(escBr).join('<br>') : '—';
 }
 
 async function openEditModal(id) {
@@ -3533,8 +3574,9 @@ async function openEditModal(id) {
   document.getElementById('f-role').value = emp.role || 'employee';
   populateDeptModalSelect();
   document.getElementById('f-dept').value = emp.department_id || '';
-  populateBranchModalSelect();
+  populateBranchModalSelect((emp.branches || []).map(b => b.id));
   document.getElementById('f-branch').value = emp.branch_id || '';
+  syncBranchExtra();
   populateManagerSelect();
   document.getElementById('f-manager').value = emp.manager_id || '';
   setSalaryView(emp.salary, false);
@@ -3623,7 +3665,8 @@ async function saveEmployee() {
     phone_no: document.getElementById('f-phone').value || null,
     email: document.getElementById('f-email').value || null,
     department_id: document.getElementById('f-dept').value ? parseInt(document.getElementById('f-dept').value) : null,
-    branch_id: document.getElementById('f-branch').value ? parseInt(document.getElementById('f-branch').value) : null,
+    // สังกัดได้หลายสาขา — ตัวแรก = สาขาหลัก (ระบบตั้ง branch_id ให้ตามตัวแรก)
+    branch_ids: collectBranchIds(),
     role: document.getElementById('f-role').value,
     manager_id: document.getElementById('f-manager').value ? parseInt(document.getElementById('f-manager').value) : null,
     // ❗ ไม่ส่ง salary จากฟอร์มนี้แล้ว — แก้ที่หน้า "💰 เงินเดือนพนักงาน" ที่เดียว

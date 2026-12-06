@@ -186,6 +186,34 @@ let gpsCoords   = null;
 let todayStatus = null;
 let officeConfig = { lat: 13.7563, lng: 100.5018, radius: 300 };
 let officeName = 'ออฟฟิศ';
+// ทุกสาขาที่สังกัด (คนที่สังกัดหลายที่ เช็คอิน/เอาท์ได้ทุกที่) — เลือกที่ใกล้ที่สุดให้อัตโนมัติ
+let officeList = [];
+
+function showOfficeLabel() {
+  const branchEl = document.getElementById('emp-branch');
+  if (branchEl) {
+    const others = officeList.length > 1 ? ` (สังกัด ${officeList.length} แห่ง)` : '';
+    branchEl.textContent = '📍 ' + officeName + others;
+  }
+  const unitEl = document.getElementById('dist-unit');
+  if (unitEl) unitEl.textContent = 'เมตรจาก' + officeName;
+}
+
+/** เลือกสาขาที่สังกัดซึ่งใกล้ตำแหน่งปัจจุบันที่สุด (ที่อยู่ในรัศมีได้ก่อน) — ตรงกับที่เซิร์ฟเวอร์เลือก */
+function pickNearestOffice() {
+  if (!gpsCoords || officeList.length < 2) return;
+  let best = null;
+  for (const o of officeList) {
+    if (o.lat == null || o.lng == null) continue;
+    const d = haversine(o.lat, o.lng, gpsCoords.lat, gpsCoords.lng);
+    const score = (d <= o.radius ? 0 : 1e9) + d;
+    if (!best || score < best.score) best = { o, score };
+  }
+  if (!best) return;
+  officeConfig = { lat: best.o.lat, lng: best.o.lng, radius: best.o.radius };
+  officeName = best.o.branch || 'ออฟฟิศ';
+  showOfficeLabel();
+}
 
 // ---- Clock ----
 function updateClock() {
@@ -308,6 +336,7 @@ function setGPSLoading() {
 
 function onSuccess(pos) {
   gpsCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  pickNearestOffice();
   const dist  = haversine(officeConfig.lat, officeConfig.lng, gpsCoords.lat, gpsCoords.lng);
   const safe  = dist <= officeConfig.radius;
   const distClass = dist <= officeConfig.radius ? 'dist-safe'
@@ -343,6 +372,7 @@ function retryGPS() { getGPS(); }
 // ---- Action ----
 async function handleAction(action) {
   if (!gpsCoords) { toast('กำลังระบุตำแหน่ง กรุณารอสักครู่', 'error'); getGPS(); return; }
+  pickNearestOffice();
   const dist = haversine(officeConfig.lat, officeConfig.lng, gpsCoords.lat, gpsCoords.lng);
   if (dist > officeConfig.radius) {
     document.getElementById('outside-dist').textContent = dist;
@@ -395,10 +425,9 @@ async function loadTodayStatus() {
       officeConfig = { lat: todayStatus.office.lat, lng: todayStatus.office.lng, radius: todayStatus.office.radius };
     }
     officeName = todayStatus.office.branch || 'ออฟฟิศ';
-    const branchEl = document.getElementById('emp-branch');
-    if (branchEl) branchEl.textContent = '📍 ' + officeName;
-    const unitEl = document.getElementById('dist-unit');
-    if (unitEl) unitEl.textContent = 'เมตรจาก' + officeName;
+    officeList = Array.isArray(todayStatus.offices) ? todayStatus.offices : [];
+    showOfficeLabel();
+    if (gpsCoords) pickNearestOffice();
   }
   renderStatus(todayStatus);
 }

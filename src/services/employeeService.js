@@ -1,5 +1,13 @@
 const db = require('../db');
 
+// ทุกสาขาที่พนักงานสังกัด (สาขาหลักขึ้นก่อน) — [{id,name}, ...]
+//   branch_name เดิมยังคืนให้ (= สาขาหลัก) หน้าจอ/รายงานเก่าจะได้ไม่พัง
+const BRANCHES_SQL = `(SELECT COALESCE(json_agg(json_build_object('id', bx.id, 'name', bx.name)
+                                ORDER BY (bx.id = e.branch_id) DESC, bx.name), '[]'::json)
+     FROM branches bx
+    WHERE bx.id = e.branch_id
+       OR bx.id IN (SELECT branch_id FROM employee_branches WHERE employee_id = e.id)) AS branches`;
+
 /**
  * ค้นหาพนักงานจาก LINE User ID
  */
@@ -253,7 +261,8 @@ async function getById(id) {
   const result = await db.query(
     `SELECT e.*, d.name AS department_name,
             m.name AS manager_name,
-            b.name AS branch_name
+            b.name AS branch_name,
+            ${BRANCHES_SQL}
      FROM employees e
      LEFT JOIN departments d ON e.department_id = d.id
      LEFT JOIN employees m ON e.manager_id = m.id
@@ -281,13 +290,31 @@ async function updateEmployee(id, fields) {
   const values = [];
   let idx = 1;
 
+  // สังกัดหลายสาขา: branch_ids = [สาขาหลัก, สาขาเพิ่ม...] → ตั้งทั้งชุด (branch_id ตามตัวแรก)
+  let branchIdsDone = false;
+  if (Array.isArray(fields.branch_ids)) {
+    await require('./branchService').setEmployeeBranches(id, fields.branch_ids);
+    branchIdsDone = true;
+    fields = { ...fields, branch_id: undefined };
+  } else if (fields.branch_id !== undefined) {
+    // ส่งมาแค่สาขาเดียว (API เดิม) → ให้สังกัดสาขาเดียวนั้น
+    await require('./branchService').setEmployeeBranches(id, fields.branch_id ? [fields.branch_id] : []);
+    branchIdsDone = true;
+    fields = { ...fields, branch_id: undefined };
+  }
+
   for (const key of allowed) {
     if (fields[key] !== undefined) {
       setClauses.push(`${key} = $${idx++}`);
       values.push(fields[key]);
     }
   }
-  if (setClauses.length === 0) throw new Error('ไม่มีข้อมูลที่ต้องการแก้ไข');
+  if (setClauses.length === 0) {
+    if (!branchIdsDone) throw new Error('ไม่มีข้อมูลที่ต้องการแก้ไข');
+    const r = await db.query('SELECT * FROM employees WHERE id = $1', [id]);
+    if (!r.rows[0]) throw new Error('ไม่พบพนักงาน');
+    return r.rows[0];
+  }
   setClauses.push(`updated_at = NOW()`);
   values.push(id);
 
@@ -337,7 +364,10 @@ async function searchEmployees({ keyword, departmentId, role, branchId, includeI
     values.push(role);
   }
   if (branchId) {
-    conditions.push(`e.branch_id = $${idx++}`);
+    // สังกัดสาขานี้ — เป็นสาขาหลัก หรือสาขาที่สังกัดเพิ่มก็ได้
+    conditions.push(`(e.branch_id = $${idx}
+                      OR EXISTS (SELECT 1 FROM employee_branches eb WHERE eb.employee_id = e.id AND eb.branch_id = $${idx}))`);
+    idx++;
     values.push(branchId);
   }
 
@@ -347,7 +377,8 @@ async function searchEmployees({ keyword, departmentId, role, branchId, includeI
             e.branch_id, e.created_at,
             d.name AS department_name,
             m.name AS manager_name,
-            b.name AS branch_name
+            b.name AS branch_name,
+            ${BRANCHES_SQL}
      FROM employees e
      LEFT JOIN departments d ON e.department_id = d.id
      LEFT JOIN employees m ON e.manager_id = m.id
@@ -362,7 +393,7 @@ async function searchEmployees({ keyword, departmentId, role, branchId, includeI
 /**
  * เพิ่มพนักงานใหม่
  */
-async function createEmployee({ employeeCode, name, sex, phoneNo, email, departmentId, role, managerId, branchId, hireDate }) {
+async function createEmployee({ employeeCode, name, sex, phoneNo, email, departmentId, role, managerId, branchId, branchIds, hireDate }) {
   // ❗ ตรวจรหัสซ้ำเองก่อน เพื่อให้ได้ข้อความที่คนอ่านรู้เรื่อง
   //   ปล่อยให้ชนที่ฐานข้อมูลจะได้ข้อความแบบ
   //   'duplicate key value violates unique constraint "uq_employees_code_active"'
@@ -380,7 +411,14 @@ async function createEmployee({ employeeCode, name, sex, phoneNo, email, departm
      RETURNING *`,
     [employeeCode, name, sex, phoneNo, email, departmentId, role || 'employee', managerId || null, branchId || null, hireDate || null]
   );
-  return result.rows[0];
+  const emp = result.rows[0];
+  // สังกัดหลายสาขา — ตัวแรกเป็นสาขาหลัก
+  const ids = Array.isArray(branchIds) ? branchIds : (branchId ? [branchId] : []);
+  if (ids.length) {
+    const set = await require('./branchService').setEmployeeBranches(emp.id, ids);
+    emp.branch_id = set[0] || null;
+  }
+  return emp;
 }
 
 /**
@@ -391,7 +429,8 @@ async function createEmployee({ employeeCode, name, sex, phoneNo, email, departm
 async function getAllEmployees({ includeInactive = false } = {}) {
   const where = includeInactive ? '' : 'WHERE e.is_active = TRUE';
   const result = await db.query(
-    `SELECT e.*, d.name AS department_name, b.name AS branch_name
+    `SELECT e.*, d.name AS department_name, b.name AS branch_name,
+            ${BRANCHES_SQL}
      FROM employees e
      LEFT JOIN departments d ON e.department_id = d.id
      LEFT JOIN branches b ON e.branch_id = b.id

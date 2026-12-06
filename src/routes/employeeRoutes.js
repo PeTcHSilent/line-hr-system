@@ -57,7 +57,7 @@ router.get('/', requireAuth, async (req, res) => {
 // POST /api/employee — เพิ่มพนักงานใหม่
 router.post('/', requireAuth, async (req, res) => {
   try {
-    const { employee_code, name, sex, phone_no, email, department_id, role, manager_id, branch_id, hire_date } = req.body;
+    const { employee_code, name, sex, phone_no, email, department_id, role, manager_id, branch_id, branch_ids, hire_date } = req.body;
 
     if (!employee_code || !name) return res.status(400).json({ error: 'employee_code และ name จำเป็น' });
     if (sex && !['M', 'W'].includes(sex)) return res.status(400).json({ error: 'sex ต้องเป็น M หรือ W' });
@@ -73,6 +73,8 @@ router.post('/', requireAuth, async (req, res) => {
       role,
       managerId: manager_id,
       branchId: branch_id || null,
+      // สังกัดได้หลายสาขา — ตัวแรก = สาขาหลัก
+      branchIds: Array.isArray(branch_ids) ? branch_ids : undefined,
       hireDate: hire_date || null,
     });
     audit.log({
@@ -284,7 +286,7 @@ router.put('/:id', requireAuth, async (req, res) => {
     const {
       name, sex, phone_no, email, department_id, role, manager_id, salary, base_salary, deduct_absent, withhold_tax,
       bank_name, bank_branch, bank_account_no, bank_account_name,
-      probation_start_date, probation_end_date, probation_status, branch_id, hire_date, is_active,
+      probation_start_date, probation_end_date, probation_status, branch_id, branch_ids, hire_date, is_active,
       notify_attendance,
     } = req.body;
     if (sex && !['M', 'W'].includes(sex)) {
@@ -331,6 +333,7 @@ router.put('/:id', requireAuth, async (req, res) => {
       probation_end_date: probation_end_date || undefined,
       probation_status: probation_status || undefined,
       branch_id: branch_id !== undefined ? (branch_id || null) : undefined,
+      branch_ids: Array.isArray(branch_ids) ? branch_ids : undefined,
       hire_date: hire_date !== undefined ? (hire_date || null) : undefined,
       is_active: is_active !== undefined ? Boolean(is_active) : undefined,
       notify_attendance: notify_attendance !== undefined ? Boolean(notify_attendance) : undefined,
