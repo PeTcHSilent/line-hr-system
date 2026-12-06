@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>แชทภายในสำนักงาน</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { font-family: 'Prompt','Sarabun','Helvetica Neue',sans-serif; background:#F4F6FA; color:#1a1a2e; font-size:14px; -webkit-font-smoothing:antialiased; }
+  .app { display:flex; height:100vh; height:100dvh; }
+  /* ── รายการห้อง ── */
+  .rooms { width:320px; background:#fff; border-right:1px solid #e8ecf0; display:flex; flex-direction:column; }
+  .rooms-head { padding:14px 16px; border-bottom:1px solid #eef1f5; }
+  .rooms-head h1 { font-size:17px; font-weight:700; }
+  .rooms-head .who { font-size:12px; color:#64748b; margin-top:2px; }
+  .room-list { flex:1; overflow-y:auto; }
+  .room { display:flex; gap:10px; align-items:center; padding:12px 16px; cursor:pointer; border-bottom:1px solid #f4f6f9; }
+  .room:hover { background:#f8fafc; } .room.active { background:#eef4ff; }
+  .room .ic { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:19px; flex-shrink:0; }
+  .ic.announce { background:#fff4e5; } .ic.company { background:#e8f5ee; } .ic.branch { background:#e9f0ff; } .ic.department { background:#f3ecff; }
+  .room .meta { flex:1; min-width:0; }
+  .room .nm { font-weight:600; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .room .last { font-size:12px; color:#8a94a6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+  .room .side { display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
+  .room .t { font-size:11px; color:#a0aab8; }
+  .badge { background:#ef4444; color:#fff; border-radius:10px; font-size:11px; font-weight:700; padding:1px 7px; min-width:20px; text-align:center; }
+  .section { font-size:11px; font-weight:700; color:#94a3b8; padding:10px 16px 4px; letter-spacing:.3px; }
+  /* ── ห้องแชท ── */
+  .chat { flex:1; display:flex; flex-direction:column; min-width:0; }
+  .chat-head { background:#fff; border-bottom:1px solid #e8ecf0; padding:10px 14px; display:flex; align-items:center; gap:10px; }
+  .chat-head .back { display:none; border:none; background:none; font-size:22px; cursor:pointer; padding:0 6px; }
+  .chat-head .title { font-weight:700; font-size:15px; }
+  .chat-head .sub { font-size:12px; color:#8a94a6; }
+  .msgs { flex:1; overflow-y:auto; padding:12px 14px; }
+  .more { text-align:center; margin:4px 0 10px; }
+  .more button { border:1px solid #dbe2ea; background:#fff; border-radius:14px; padding:4px 12px; font-family:inherit; font-size:12px; cursor:pointer; color:#475569; }
+  .day { text-align:center; font-size:11px; color:#94a3b8; margin:10px 0; }
+  .m { display:flex; flex-direction:column; margin:6px 0; max-width:78%; }
+  .m.mine { margin-left:auto; align-items:flex-end; }
+  .m .who { font-size:11px; color:#64748b; margin:0 4px 2px; }
+  .bubble { background:#fff; border:1px solid #e8ecf0; border-radius:14px; padding:8px 12px; white-space:pre-wrap; word-break:break-word; line-height:1.5; }
+  .m.mine .bubble { background:#06c755; color:#fff; border-color:#06c755; }
+  .m.announce .bubble { background:#fffaf0; border-color:#fcd9a0; color:#1a1a2e; }
+  .bubble a { color:inherit; }
+  .bubble img { max-width:240px; max-height:260px; border-radius:10px; display:block; cursor:zoom-in; margin-top:2px; }
+  .file { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:10px; background:rgba(0,0,0,.05); cursor:pointer; margin-top:2px; text-decoration:none; }
+  .m.mine .file { background:rgba(255,255,255,.2); }
+  .deleted { font-style:italic; opacity:.6; }
+  .foot { display:flex; gap:8px; font-size:11px; color:#a0aab8; margin:2px 4px 0; align-items:center; }
+  .foot button { border:none; background:none; color:#94a3b8; cursor:pointer; font-family:inherit; font-size:11px; padding:0; }
+  .foot button:hover { color:#ef4444; }
+  .foot .rd { color:#2563eb; }
+  /* ── ช่องพิมพ์ ── */
+  .compose { background:#fff; border-top:1px solid #e8ecf0; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); }
+  .compose .row { display:flex; gap:8px; align-items:flex-end; }
+  .compose textarea { flex:1; resize:none; border:1px solid #dbe2ea; border-radius:18px; padding:9px 14px; font-family:inherit; font-size:14px; max-height:120px; outline:none; line-height:1.4; }
+  .ibtn { width:40px; height:40px; border-radius:50%; border:none; cursor:pointer; font-size:18px; flex-shrink:0; }
+  .attach { background:#f1f5f9; } .send { background:#06c755; color:#fff; }
+  .send:disabled { opacity:.5; cursor:default; }
+  .pending { display:flex; align-items:center; gap:8px; font-size:12px; background:#f1f5f9; border-radius:10px; padding:6px 10px; margin-bottom:6px; }
+  .pending button { margin-left:auto; border:none; background:none; cursor:pointer; font-size:14px; }
+  .opt { font-size:12px; color:#475569; margin-bottom:6px; display:flex; align-items:center; gap:6px; }
+  .readonly { text-align:center; font-size:12px; color:#94a3b8; padding:12px; background:#fff; border-top:1px solid #e8ecf0; }
+  .empty { text-align:center; color:#94a3b8; margin-top:30vh; padding:0 20px; line-height:1.7; }
+  .center-msg { margin:auto; text-align:center; color:#64748b; padding:30px; line-height:1.8; }
+  /* modal */
+  .ov { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:center; justify-content:center; z-index:50; padding:16px; }
+  .ov.show { display:flex; }
+  .ov img { max-width:96vw; max-height:90vh; border-radius:8px; }
+  .card { background:#fff; border-radius:14px; width:min(420px,100%); max-height:80vh; overflow:auto; padding:16px; }
+  .card h3 { font-size:15px; margin-bottom:10px; }
+  .card .grp { font-size:12px; font-weight:700; margin:10px 0 4px; }
+  .card .pp { font-size:13px; padding:3px 0; border-bottom:1px solid #f4f6f9; }
+  .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:#1e293b; color:#fff; padding:8px 14px; border-radius:10px; font-size:13px; display:none; z-index:60; max-width:90vw; }
+  @media (max-width: 760px) {
+    .rooms { width:100%; }
+    .app.in-room .rooms { display:none; }
+    .app:not(.in-room) .chat { display:none; }
+    .chat-head .back { display:block; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="rooms">
+    <div class="rooms-head">
+      <h1>💬 แชทภายในสำนักงาน</h1>
+      <div class="who" id="who">กำลังเชื่อมต่อ...</div>
+    </div>
+    <div class="room-list" id="room-list"></div>
+  </aside>
+  <main class="chat" id="chat">
+    <div class="empty" id="empty">เลือกห้องทางซ้ายเพื่อเริ่มคุย</div>
+  </main>
+</div>
+<div class="ov" id="img-ov" onclick="this.classList.remove('show')"><img id="img-big" alt=""></div>
+<div class="ov" id="rd-ov" onclick="if(event.target===this)this.classList.remove('show')"><div class="card" id="rd-card"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+// ─── ยืนยันตัวตน: SSO จาก Sales / Admin HR / LINE ───────────────────────
+let AUTH = {};            // headers ที่แนบไปกับทุก request
+let ME = null, ROOMS = [], CUR = null, LAST_ID = 0, FIRST_ID = null, MAX_MB = 10;
+let pendingFile = null, pollT = null, roomsT = null, sending = false, LINE_ON = false;
+const blobCache = new Map();
+
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(t, ms = 2600) { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = 'none', ms); }
+function fatal(html) { $('room-list').innerHTML = ''; $('who').textContent = ''; $('chat').innerHTML = `<div class="center-msg">${html}</div>`; $('app').classList.add('in-room'); }
+
+async function api(path, opt = {}) {
+  const r = await fetch('/api/chat' + path, { ...opt, headers: { 'Content-Type': 'application/json', ...AUTH, ...(opt.headers || {}) } });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { sessionStorage.removeItem('chat_token'); throw Object.assign(new Error(j.error || 'หมดเวลาเข้าสู่ระบบ'), { auth: true }); }
+  if (!r.ok) throw new Error(j.error || 'เกิดข้อผิดพลาด');
+  return j;
+}
+
+async function authenticate() {
+  const q = new URLSearchParams(location.search);
+  // 1) มาจากระบบ Sales/ธุรการ — แลก SSO token เป็น chat token แล้วลบออกจาก URL
+  if (q.get('sso')) {
+    const r = await fetch('/api/chat/sso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: q.get('sso') }) });
+    const j = await r.json().catch(() => ({}));
+    history.replaceState(null, '', location.pathname);
+    if (!r.ok) throw new Error(j.error || 'เปิดแชทไม่สำเร็จ');
+    sessionStorage.setItem('chat_token', j.token);
+  }
+  // 2) ผู้ดูแลระบบ HR (กดจากหน้า Admin)
+  if (q.get('admin') && localStorage.getItem('adminToken')) {
+    AUTH = { Authorization: 'Bearer ' + localStorage.getItem('adminToken') }; return;
+  }
+  const t = sessionStorage.getItem('chat_token');
+  if (t) { AUTH = { Authorization: 'Bearer ' + t }; return; }
+  // 3) เปิดใน LINE — ช่วงนี้ปิดไว้ (ใช้ผ่านเว็บอย่างเดียว) เปิดได้ด้วย env CHAT_LINE_ENABLED=1 + LIFF_ID_CHAT
+  const cfg = await fetch('/api/config').then(r => r.json()).catch(() => ({}));
+  if (!cfg.chat_line_enabled || !cfg.liff_id_chat)
+    throw new Error('เปิดแชทจากปุ่ม "💬 แชทภายใน" ในระบบ Sales (หรือเมนู "แชทภายใน" ในหน้า Admin HR)');
+  if (typeof liff === 'undefined') await new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
+    s.onload = ok; s.onerror = () => no(new Error('โหลด LINE SDK ไม่ได้')); document.head.appendChild(s);
+  });
+  await liff.init({ liffId: cfg.liff_id_chat });
+  if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); throw new Error('กำลังเข้าสู่ระบบ LINE...'); }
+  const idt = liff.getIDToken();
+  if (!idt) throw new Error('LIFF ยังไม่ได้เปิด scope "openid"');
+  AUTH = { 'X-Line-Id-Token': idt };
+}
+
+// ─── รายการห้อง ───────────────────────────────────────────────────────
+const SECTIONS = { announce: '', company: '', branch: 'สาขา', department: 'แผนก' };
+function fmtT(ts) {
+  if (!ts) return '';
+  const d = new Date(ts), now = new Date();
+  return d.toDateString() === now.toDateString()
+    ? d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+}
+function roomIcon(k) { return { announce: '📢', company: '🏢', branch: '📍', department: '👥' }[k] || '💬'; }
+function shortName(r) { return r.name.replace(/^[^\s]+\s/, ''); }
+
+async function loadRooms() {
+  const j = await api('/me');
+  ME = j.me; ROOMS = j.rooms; MAX_MB = j.max_file_mb || 10; LINE_ON = !!j.line_enabled;
+  $('who').textContent = (ME.type === 'admin' ? '🛡️ ผู้ดูแลระบบ: ' : '👤 ') + ME.name;
+  let html = '', sec = null;
+  for (const r of ROOMS) {
+    const s = SECTIONS[r.kind];
+    if (s && s !== sec) { html += `<div class="section">${s}</div>`; sec = s; }
+    html += `<div class="room ${CUR && CUR.id === r.id ? 'active' : ''}" onclick="openRoom(${r.id})">
+      <div class="ic ${r.kind}">${roomIcon(r.kind)}</div>
+      <div class="meta"><div class="nm">${esc(shortName(r))}</div>
+        <div class="last">${r.last_text ? esc((r.last_sender ? r.last_sender + ': ' : '') + r.last_text) : 'ยังไม่มีข้อความ'}</div></div>
+      <div class="side"><div class="t">${fmtT(r.last_at)}</div>${r.unread ? `<div class="badge">${r.unread > 99 ? '99+' : r.unread}</div>` : ''}</div>
+    </div>`;
+  }
+  $('room-list').innerHTML = html || '<div class="center-msg">ยังไม่มีห้อง</div>';
+  const total = ROOMS.reduce((s, r) => s + (r.unread || 0), 0);
+  document.title = (total ? `(${total}) ` : '') + 'แชทภายในสำนักงาน';
+}
+
+// ─── ห้องแชท ──────────────────────────────────────────────────────────
+async function openRoom(id) {
+  const r = ROOMS.find(x => x.id === id); if (!r) return;
+  CUR = r; LAST_ID = 0; FIRST_ID = null; pendingFile = null;
+  $('app').classList.add('in-room');
+  const isAnn = r.kind === 'announce';
+  $('chat').innerHTML = `
+    <div class="chat-head">
+      <button class="back" onclick="closeRoom()">‹</button>
+      <div class="ic ${r.kind}" style="width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;">${roomIcon(r.kind)}</div>
+      <div><div class="title">${esc(shortName(r))}</div>
+        <div class="sub">${isAnn ? 'ประกาศจากผู้บริหาร / HR' : r.kind === 'company' ? 'พนักงานทุกคน' : r.kind === 'branch' ? 'พนักงานที่สังกัดสาขานี้' : 'พนักงานในแผนกนี้'}</div></div>
+    </div>
+    <div class="msgs" id="msgs"><div class="more" id="more"></div></div>
+    ${r.can_post ? `
+    <div class="compose">
+      <div id="pending"></div>
+      ${isAnn && LINE_ON ? `<label class="opt"><input type="checkbox" id="notify-line"> แจ้งเตือนทาง LINE ทุกคน</label>` : ''}
+      <div class="row">
+        <button class="ibtn attach" title="แนบรูป/ไฟล์ (ไม่เกิน ${MAX_MB}MB)" onclick="$('file').click()">📎</button>
+        <textarea id="txt" rows="1" placeholder="พิมพ์ข้อความ..." oninput="autoGrow(this)" onkeydown="onKey(event)"></textarea>
+        <button class="ibtn send" id="send-btn" onclick="send()">➤</button>
+      </div>
+      <input type="file" id="file" style="display:none" onchange="pickFile(this.files[0]); this.value='';">
+    </div>` : `<div class="readonly">ห้องนี้สำหรับอ่านประกาศ — โพสต์ได้เฉพาะผู้บริหาร / HR</div>`}`;
+  const txt = $('txt');
+  if (txt) txt.addEventListener('paste', e => {
+    const f = [...(e.clipboardData?.files || [])][0];
+    if (f) { e.preventDefault(); pickFile(f); }
+  });
+  document.querySelectorAll('.room').forEach(el => el.classList.toggle('active', el.getAttribute('onclick') === `openRoom(${id})`));
+  await loadMessages(true);
+  clearInterval(pollT);
+  pollT = setInterval(() => { if (!document.hidden) loadMessages(false).catch(() => {}); }, 3500);
+}
+function closeRoom() { CUR = null; clearInterval(pollT); $('app').classList.remove('in-room'); loadRooms().catch(() => {}); }
+
+function dayLabel(ts) { return new Date(ts).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
+
+function msgHtml(m) {
+  const isAnn = CUR.kind === 'announce';
+  let content;
+  if (m.deleted) content = `<span class="deleted">ข้อความถูกลบ</span>`;
+  else {
+    content = m.body ? linkify(esc(m.body)) : '';
+    if (m.attachment_id) {
+      if (/^image\//.test(m.file_mime || ''))
+        content += `<img data-att="${m.attachment_id}" alt="${esc(m.file_name)}" onclick="zoomImg(this)">`;
+      else content += `<a class="file" onclick="openFile(${m.attachment_id}, '${esc(m.file_name).replace(/'/g, '&#39;')}')">📄 <span>${esc(m.file_name)}<br><small>${fmtSize(m.file_size)}</small></span></a>`;
+    }
+  }
+  const t = new Date(m.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+  return `<div class="m ${m.mine ? 'mine' : ''} ${isAnn ? 'announce' : ''}" data-id="${m.id}">
+    ${m.mine && !isAnn ? '' : `<div class="who">${esc(m.sender_name)}</div>`}
+    <div class="bubble">${content}</div>
+    <div class="foot">${t}
+      ${isAnn && ME.can_announce && !m.deleted ? `<button class="rd" onclick="showReaders(${m.id})">👁 ใครอ่านแล้ว</button>` : ''}
+      ${m.can_delete ? `<button onclick="delMsg(${m.id})">ลบ</button>` : ''}
+    </div></div>`;
+}
+function linkify(s) { return s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); }
+function fmtSize(b) { b = +b || 0; return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+
+let lastDay = null;
+async function loadMessages(initial, older = false) {
+  if (!CUR) return;
+  const roomId = CUR.id;
+  const q = older ? `?before=${FIRST_ID}&limit=40` : initial ? '?limit=50' : `?after=${LAST_ID}`;
+  const j = await api(`/rooms/${roomId}/messages${q}`);
+  if (!CUR || CUR.id !== roomId) return;
+  const box = $('msgs'); if (!box) return;
+  const list = j.messages;
+  if (initial) {
+    lastDay = null;
+    box.innerHTML = '<div class="more" id="more"></div>' + render(list);
+    box.scrollTop = box.scrollHeight;
+    if (list.length) FIRST_ID = list[0].id;
+    $('more').innerHTML = list.length >= 50 ? `<button onclick="loadOlder()">ดูข้อความก่อนหน้า</button>` : '';
+  } else if (older) {
+    const h = box.scrollHeight;
+    const save = lastDay; lastDay = null;
+    const html = render(list); lastDay = save;
+    $('more').insertAdjacentHTML('afterend', html);
+    box.scrollTop = box.scrollHeight - h;
+    if (list.length) FIRST_ID = list[0].id;
+    $('more').innerHTML = list.length >= 40 ? `<button onclick="loadOlder()">ดูข้อความก่อนหน้า</button>` : '';
+  } else if (list.length) {
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    list.filter(m => !box.querySelector(`[data-id="${m.id}"]`)).forEach(m => box.insertAdjacentHTML('beforeend', render([m])));
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  }
+  for (const m of list) if (m.id > LAST_ID) LAST_ID = m.id;
+  hydrateImages();
+  if (LAST_ID && ME.type === 'employee' && (initial || list.length)) {
+    api(`/rooms/${roomId}/read`, { method: 'POST', body: JSON.stringify({ last_id: LAST_ID }) })
+      .then(() => { const r = ROOMS.find(x => x.id === roomId); if (r && r.unread) { r.unread = 0; loadRooms().catch(() => {}); } })
+      .catch(() => {});
+  }
+}
+function render(list) {
+  return list.map(m => {
+    const d = new Date(m.created_at).toDateString();
+    const head = d !== lastDay ? `<div class="day">${dayLabel(m.created_at)}</div>` : '';
+    lastDay = d; return head + msgHtml(m);
+  }).join('');
+}
+function loadOlder() { loadMessages(false, true).catch(e => toast(e.message)); }
+
+// รูปต้องโหลดผ่าน fetch (แนบ header ยืนยันตัวตน) แล้วแปลงเป็น blob URL
+async function fileUrl(id) {
+  if (blobCache.has(id)) return blobCache.get(id);
+  const r = await fetch(`/api/chat/files/${id}`, { headers: AUTH });
+  if (!r.ok) throw new Error('เปิดไฟล์ไม่ได้');
+  const u = URL.createObjectURL(await r.blob()); blobCache.set(id, u); return u;
+}
+function hydrateImages() {
+  document.querySelectorAll('img[data-att]:not([src])').forEach(img => {
+    fileUrl(+img.dataset.att).then(u => { img.src = u; }).catch(() => { img.alt = '⚠️ โหลดรูปไม่ได้'; });
+  });
+}
+function zoomImg(img) { if (!img.src) return; $('img-big').src = img.src; $('img-ov').classList.add('show'); }
+async function openFile(id, name) {
+  try {
+    const u = await fileUrl(id);
+    const a = document.createElement('a'); a.href = u; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) { toast(e.message); }
+}
+
+// ─── ส่งข้อความ ─────────────────────────────────────────────────────────
+function autoGrow(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 120) + 'px'; }
+function onKey(e) {
+  // คอมพิวเตอร์: Enter ส่ง / Shift+Enter ขึ้นบรรทัด — มือถือ: Enter ขึ้นบรรทัด (กดปุ่มส่งเอง)
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); }
+}
+function pickFile(f) {
+  if (!f) return;
+  if (f.size > MAX_MB * 1048576) return toast(`ไฟล์ใหญ่เกิน ${MAX_MB}MB`);
+  pendingFile = f;
+  $('pending').innerHTML = `<div class="pending">${/^image\//.test(f.type) ? '🖼️' : '📄'} ${esc(f.name)} (${fmtSize(f.size)})<button onclick="pendingFile=null;$('pending').innerHTML=''">✕</button></div>`;
+}
+function readB64(f) {
+  return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => no(new Error('อ่านไฟล์ไม่ได้')); r.readAsDataURL(f); });
+}
+async function send() {
+  if (sending || !CUR) return;
+  const txt = $('txt'); const body = txt.value.trim();
+  if (!body && !pendingFile) return;
+  sending = true; $('send-btn').disabled = true;
+  try {
+    const payload = { body };
+    if (pendingFile) payload.file = { name: pendingFile.name, mime: pendingFile.type || 'application/octet-stream', data: await readB64(pendingFile) };
+    const nl = $('notify-line');
+    if (nl && nl.checked) {
+      if (!confirm('ส่งแจ้งเตือนทาง LINE ให้พนักงานทุกคน? (ใช้โควตาข้อความ LINE OA ตามจำนวนคน)')) { return; }
+      payload.notify_line = true;
+    }
+    const j = await api(`/rooms/${CUR.id}/messages`, { method: 'POST', body: JSON.stringify(payload) });
+    txt.value = ''; autoGrow(txt); pendingFile = null; $('pending').innerHTML = '';
+    if (nl) nl.checked = false;
+    if (j.notified) toast(`แจ้งเตือนทาง LINE แล้ว ${j.notified.sent} คน` + (j.notified.failed ? ` (ไม่สำเร็จ ${j.notified.failed})` : ''));
+    await loadMessages(false);
+    $('msgs').scrollTop = $('msgs').scrollHeight;
+  } catch (e) { toast(e.message); }
+  finally { sending = false; const b = $('send-btn'); if (b) b.disabled = false; }
+}
+async function delMsg(id) {
+  if (!confirm('ลบข้อความนี้?')) return;
+  try {
+    await api(`/messages/${id}`, { method: 'DELETE' });
+    const el = document.querySelector(`[data-id="${id}"] .bubble`);
+    if (el) el.innerHTML = '<span class="deleted">ข้อความถูกลบ</span>';
+    const btn = document.querySelector(`[data-id="${id}"] .foot button:last-child`); if (btn) btn.remove();
+  } catch (e) { toast(e.message); }
+}
+async function showReaders(id) {
+  try {
+    const j = await api(`/messages/${id}/readers`);
+    const row = p => `<div class="pp">${esc(p.name)} <small style="color:#94a3b8">${esc(p.code || '')}${p.dept ? ' · ' + esc(p.dept) : ''}</small></div>`;
+    $('rd-card').innerHTML = `<h3>👁 อ่านแล้ว ${j.read.length} / ${j.total} คน</h3>
+      <div class="grp" style="color:#ef4444">ยังไม่อ่าน (${j.unread.length})</div>${j.unread.map(row).join('') || '<div class="pp">—</div>'}
+      <div class="grp" style="color:#16a34a">อ่านแล้ว (${j.read.length})</div>${j.read.map(row).join('') || '<div class="pp">—</div>'}`;
+    $('rd-ov').classList.add('show');
+  } catch (e) { toast(e.message); }
+}
+
+// ─── เริ่มทำงาน ─────────────────────────────────────────────────────────
+(async () => {
+  try {
+    await authenticate();
+    await loadRooms();
+    // จอใหญ่: เปิดห้องแรกที่มีข้อความค้างอ่านให้เลย
+    if (!matchMedia('(max-width:760px)').matches && ROOMS.length) openRoom((ROOMS.find(r => r.unread) || ROOMS[0]).id);
+    roomsT = setInterval(() => { if (!document.hidden) loadRooms().catch(() => {}); }, 15000);
+  } catch (e) {
+    fatal(`${esc(e.message)}${e.auth ? '<br><br>เปิดแชทใหม่จากปุ่ม "💬 แชทภายใน" ในระบบ Sales' : ''}`);
+  }
+})();
+</script>
+</body>
+</html>

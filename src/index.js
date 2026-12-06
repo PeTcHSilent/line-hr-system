@@ -31,6 +31,12 @@ app.use(express.static(require('path').join(__dirname, '../public'), {
   }
 }));
 
+// ---- แชทภายในสำนักงาน (LINE + เว็บ ใช้หน้าเดียวกัน) ----
+app.get(['/chat', '/liff/chat'], (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(require('path').join(__dirname, '../public/liff/chat.html'));
+});
+
 // ---- LIFF Leave Form ----
 app.get('/liff/leave', (req, res) => {
   res.sendFile(require('path').join(__dirname, '../public/liff/leave.html'));
@@ -92,10 +98,14 @@ app.get('/api/config', (req, res) => {
     liff_id_payslip:  process.env.LIFF_ID_PAYSLIP  || '',
     liff_id_expense:  process.env.LIFF_ID_EXPENSE  || '',
     liff_id_ot:       process.env.LIFF_ID_OT       || '',
+    liff_id_chat:     process.env.LIFF_ID_CHAT     || '',
+    chat_line_enabled: /^(1|true|yes)$/i.test(process.env.CHAT_LINE_ENABLED || ''),
   });
 });
 
 // ---- API Routes (สำหรับ LIFF และ Admin) ----
+// แชทภายใน — ต้องมาก่อน express.json() ตัวกลาง เพราะรับไฟล์แนบ (base64) ใหญ่กว่า 100KB
+app.use('/api/chat', require('./routes/chatRoutes'));
 app.use(express.json());
 app.use('/api/auth',        require('./routes/authRoutes'));
 app.use('/api/leave',       require('./routes/leaveRoutes'));
