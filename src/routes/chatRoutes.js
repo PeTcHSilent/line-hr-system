@@ -106,6 +106,24 @@ router.post('/sso', wrap(async (req, res) => {
 
 router.use(chatAuth);
 
+// ทุก request จากหน้าแชท = ยังเปิดอยู่ → อัปเดตสถานะออนไลน์ (ยกเว้นคำขอ "ออกจากแชท")
+router.use((req, res, next) => {
+  if (req.path !== '/bye') chat.touchPresence(req.actor).catch(e => console.error('[chat] presence', e.message));
+  next();
+});
+
+// รายชื่อพนักงาน + ออนไลน์/ออฟไลน์  ?room_id= เฉพาะสมาชิกห้อง (ไม่ใส่ = ทั้งบริษัท)
+router.get('/members', wrap(async (req, res) => {
+  const roomId = req.query.room_id ? parseInt(req.query.room_id) : null;
+  res.json({ success: true, ...(await chat.listMembers(req.actor, roomId)) });
+}));
+
+// ปิดหน้าแชท → ออฟไลน์ทันที
+router.post('/bye', wrap(async (req, res) => {
+  await chat.goOffline(req.actor);
+  res.json({ success: true });
+}));
+
 router.get('/me', wrap(async (req, res) => {
   const rooms = await chat.listRooms(req.actor);
   res.json({

@@ -239,7 +239,62 @@ async function memberLineIds(roomId, exceptEmployeeId = null) {
   return q.rows.map(x => x.line_user_id);
 }
 
+// ─────────────────────────────────────────────────────────────
+//  สถานะออนไลน์
+// ─────────────────────────────────────────────────────────────
+const ONLINE_SEC = 120;                  // เห็นล่าสุดภายใน 2 นาที = ออนไลน์
+const _seen = new Map();                 // กันเขียน DB ทุก request (หน้าแชท poll ทุก ~4 วิ)
+async function touchPresence(actor) {
+  if (actor.type !== 'employee') return;
+  const last = _seen.get(actor.id) || 0;
+  if (Date.now() - last < 30_000) return;
+  _seen.set(actor.id, Date.now());
+  await db.query(
+    `INSERT INTO chat_presence (employee_id, last_seen_at, went_offline_at) VALUES ($1, NOW(), NULL)
+     ON CONFLICT (employee_id) DO UPDATE SET last_seen_at = NOW(), went_offline_at = NULL`,
+    [actor.id]);
+}
+/** ปิดหน้าแชท → ออฟไลน์ทันที (ไม่ต้องรอ 2 นาที) */
+async function goOffline(actor) {
+  if (actor.type !== 'employee') return;
+  _seen.delete(actor.id);
+  await db.query('UPDATE chat_presence SET went_offline_at = NOW() WHERE employee_id = $1', [actor.id]);
+}
+
+/**
+ * รายชื่อพนักงาน + ออนไลน์/ออฟไลน์
+ *   roomId ระบุ → เฉพาะสมาชิกห้องนั้น (ต้องมีสิทธิ์เข้าห้อง) / ไม่ระบุ → พนักงานทั้งหมด
+ */
+async function listMembers(actor, roomId = null) {
+  const vals = [ONLINE_SEC];
+  let roomJoin = '', roomCond = '';
+  if (roomId) {
+    const room = await getRoom(actor, roomId);
+    vals.push(room.id);
+    roomJoin = `JOIN chat_rooms r ON r.id = $2`;
+    roomCond = `AND ${MEMBER_SQL('e.id')}`;
+  }
+  const q = await db.query(`
+    SELECT e.id, e.name, e.employee_code AS code, d.name AS department,
+           (SELECT string_agg(b.name, ', ' ORDER BY (b.id = e.branch_id) DESC, b.name) FROM branches b
+             WHERE b.id = e.branch_id
+                OR b.id IN (SELECT branch_id FROM employee_branches WHERE employee_id = e.id)) AS branches,
+           p.last_seen_at,
+           (p.last_seen_at IS NOT NULL AND p.went_offline_at IS NULL
+            AND p.last_seen_at > NOW() - make_interval(secs => $1)) AS online
+      FROM employees e
+      ${roomJoin}
+      LEFT JOIN departments d ON d.id = e.department_id
+      LEFT JOIN chat_presence p ON p.employee_id = e.id
+     WHERE e.is_active ${roomCond}
+     ORDER BY online DESC, e.name`, vals);
+  const list = q.rows.map(x => ({ ...x, me: actor.type === 'employee' && x.id === actor.id }));
+  const online = list.filter(x => x.online).length;
+  return { total: list.length, online, offline: list.length - online, members: list };
+}
+
 module.exports = {
+  touchPresence, goOffline, listMembers,
   ensureRooms, listRooms, listMessages, postMessage, markRead, deleteMessage,
   getAttachment, readers, memberLineIds, canAnnounce, MAX_FILE_BYTES,
 };

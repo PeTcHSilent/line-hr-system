@@ -73,6 +73,26 @@
   .card .grp { font-size:12px; font-weight:700; margin:10px 0 4px; }
   .card .pp { font-size:13px; padding:3px 0; border-bottom:1px solid #f4f6f9; }
   .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:#1e293b; color:#fff; padding:8px 14px; border-radius:10px; font-size:13px; display:none; z-index:60; max-width:90vw; }
+  /* ── แท็บ ห้องแชท / พนักงาน + สถานะออนไลน์ ── */
+  .tabs { display:flex; border-bottom:1px solid #eef1f5; }
+  .tabs button { flex:1; border:none; background:none; padding:10px 0; font-family:inherit; font-size:13px; font-weight:600; color:#64748b; cursor:pointer; border-bottom:2px solid transparent; }
+  .tabs button.on { color:#06a74a; border-bottom-color:#06c755; }
+  .pstats { display:flex; gap:6px; padding:10px 12px; border-bottom:1px solid #f1f4f8; }
+  .pstats button { flex:1; border:1px solid #e2e8f0; background:#fff; border-radius:10px; padding:6px 4px; font-family:inherit; cursor:pointer; text-align:center; }
+  .pstats button b { display:block; font-size:16px; }
+  .pstats button span { font-size:11px; color:#64748b; }
+  .pstats button.on { border-color:#06c755; background:#f0fdf4; }
+  .psearch { padding:8px 12px; border-bottom:1px solid #f1f4f8; }
+  .psearch input { width:100%; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px; font-family:inherit; font-size:13px; outline:none; }
+  .person { display:flex; gap:10px; align-items:center; padding:9px 14px; border-bottom:1px solid #f6f8fa; }
+  .av { position:relative; width:36px; height:36px; border-radius:50%; background:#e2e8f0; color:#334155; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:14px; flex-shrink:0; }
+  .av .dot { position:absolute; right:-1px; bottom:-1px; width:11px; height:11px; border-radius:50%; border:2px solid #fff; background:#cbd5e1; }
+  .av .dot.on { background:#22c55e; }
+  .person .pn { font-size:13px; font-weight:600; }
+  .person .ps { font-size:11px; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .person .meta { flex:1; min-width:0; }
+  .chat-head .mem { margin-left:auto; border:1px solid #e2e8f0; background:#fff; border-radius:14px; padding:4px 10px; font-family:inherit; font-size:12px; cursor:pointer; color:#475569; white-space:nowrap; }
+  .chat-head .mem i { display:inline-block; width:8px; height:8px; border-radius:50%; background:#22c55e; margin-right:3px; font-style:normal; }
   @media (max-width: 760px) {
     .rooms { width:100%; }
     .app.in-room .rooms { display:none; }
@@ -88,7 +108,12 @@
       <h1>💬 แชทภายในสำนักงาน</h1>
       <div class="who" id="who">กำลังเชื่อมต่อ...</div>
     </div>
+    <div class="tabs">
+      <button id="tab-rooms" class="on" onclick="showTab('rooms')">💬 ห้องแชท</button>
+      <button id="tab-people" onclick="showTab('people')">👥 พนักงาน <span id="online-badge" style="color:#16a34a"></span></button>
+    </div>
     <div class="room-list" id="room-list"></div>
+    <div class="room-list" id="people" style="display:none"></div>
   </aside>
   <main class="chat" id="chat">
     <div class="empty" id="empty">เลือกห้องทางซ้ายเพื่อเริ่มคุย</div>
@@ -194,6 +219,7 @@ async function openRoom(id) {
       <div class="ic ${r.kind}" style="width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;">${roomIcon(r.kind)}</div>
       <div><div class="title">${esc(shortName(r))}</div>
         <div class="sub">${isAnn ? 'ประกาศจากผู้บริหาร / HR' : r.kind === 'company' ? 'พนักงานทุกคน' : r.kind === 'branch' ? 'พนักงานที่สังกัดสาขานี้' : 'พนักงานในแผนกนี้'}</div></div>
+      <button class="mem" id="room-mem" onclick="showRoomMembers()" title="สมาชิกในห้อง">👥 …</button>
     </div>
     <div class="msgs" id="msgs"><div class="more" id="more"></div></div>
     ${r.can_post ? `
@@ -214,6 +240,7 @@ async function openRoom(id) {
   });
   document.querySelectorAll('.room').forEach(el => el.classList.toggle('active', el.getAttribute('onclick') === `openRoom(${id})`));
   await loadMessages(true);
+  refreshRoomMembers();
   clearInterval(pollT);
   pollT = setInterval(() => { if (!document.hidden) loadMessages(false).catch(() => {}); }, 3500);
 }
@@ -368,6 +395,76 @@ async function showReaders(id) {
   } catch (e) { toast(e.message); }
 }
 
+// ─── พนักงาน ทั้งหมด / ออนไลน์ / ออฟไลน์ ────────────────────────────────
+let PEOPLE = null, PFILTER = 'all', PQ = '';
+function initials(n) { return String(n || '?').trim().charAt(0); }
+function ago(ts) {
+  if (!ts) return 'ยังไม่เคยเข้าแชท';
+  const m = Math.floor((Date.now() - new Date(ts)) / 60000);
+  if (m < 1) return 'ออนไลน์ล่าสุดเมื่อครู่';
+  if (m < 60) return `ออนไลน์ล่าสุด ${m} นาทีที่แล้ว`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `ออนไลน์ล่าสุด ${h} ชม.ที่แล้ว`;
+  return 'ออนไลน์ล่าสุด ' + new Date(ts).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+}
+function personHtml(p) {
+  return `<div class="person">
+    <div class="av">${esc(initials(p.name))}<span class="dot ${p.online ? 'on' : ''}"></span></div>
+    <div class="meta"><div class="pn">${esc(p.name)}${p.me ? ' <small style="color:#94a3b8">(คุณ)</small>' : ''}</div>
+      <div class="ps">${p.online ? '<span style="color:#16a34a">● ออนไลน์</span>' : esc(ago(p.last_seen_at))}
+        · ${esc([p.department, p.branches].filter(Boolean).join(' · ') || p.code || '')}</div></div>
+  </div>`;
+}
+async function loadPeople() {
+  const j = await api('/members');
+  PEOPLE = j;
+  $('online-badge').textContent = j.online ? `● ${j.online}` : '';
+  if ($('people').style.display !== 'none') renderPeople();
+}
+function renderPeople() {
+  const j = PEOPLE; if (!j) return;
+  const q = PQ.trim().toLowerCase();
+  const list = j.members.filter(p =>
+    (PFILTER === 'all' || (PFILTER === 'online') === !!p.online) &&
+    (!q || [p.name, p.code, p.department, p.branches].join(' ').toLowerCase().includes(q)));
+  const btn = (k, n, label) => `<button class="${PFILTER === k ? 'on' : ''}" onclick="PFILTER='${k}';renderPeople()"><b>${n}</b><span>${label}</span></button>`;
+  $('people').innerHTML = `
+    <div class="pstats">${btn('all', j.total, 'ทั้งหมด')}${btn('online', j.online, '🟢 ออนไลน์')}${btn('offline', j.offline, '⚪ ออฟไลน์')}</div>
+    <div class="psearch"><input id="pq" placeholder="ค้นหาชื่อ / แผนก / สาขา" value="${esc(PQ)}" oninput="PQ=this.value;renderPeople();this.focus()"></div>
+    ${list.map(personHtml).join('') || '<div class="center-msg">ไม่พบพนักงาน</div>'}`;
+  const inp = $('pq'); if (inp && PQ) { inp.focus(); inp.setSelectionRange(PQ.length, PQ.length); }
+}
+function showTab(t) {
+  $('tab-rooms').classList.toggle('on', t === 'rooms');
+  $('tab-people').classList.toggle('on', t === 'people');
+  $('room-list').style.display = t === 'rooms' ? '' : 'none';
+  $('people').style.display = t === 'people' ? '' : 'none';
+  if (t === 'people') { renderPeople(); loadPeople().catch(e => toast(e.message)); }
+}
+// สมาชิกในห้องที่เปิดอยู่
+let ROOM_MEM = null;
+async function refreshRoomMembers() {
+  if (!CUR) return;
+  const id = CUR.id;
+  try {
+    const j = await api('/members?room_id=' + id);
+    if (!CUR || CUR.id !== id) return;
+    ROOM_MEM = j;
+    const b = $('room-mem'); if (b) b.innerHTML = `👥 ${j.total} · <i></i>${j.online} ออนไลน์`;
+  } catch (_) {}
+}
+function showRoomMembers() {
+  const j = ROOM_MEM; if (!j) return;
+  $('rd-card').innerHTML = `<h3>👥 สมาชิก ${esc(shortName(CUR))}</h3>
+    <div style="font-size:12px;color:#64748b;margin-bottom:6px">ทั้งหมด ${j.total} คน · 🟢 ออนไลน์ ${j.online} · ⚪ ออฟไลน์ ${j.offline}</div>
+    ${j.members.map(personHtml).join('')}`;
+  $('rd-ov').classList.add('show');
+}
+// ปิดแท็บ → แจ้งออฟไลน์ทันที (keepalive ส่งได้แม้หน้ากำลังปิด)
+window.addEventListener('pagehide', () => {
+  try { fetch('/api/chat/bye', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', ...AUTH }, body: '{}' }); } catch (_) {}
+});
+
 // ─── เริ่มทำงาน ─────────────────────────────────────────────────────────
 (async () => {
   try {
@@ -375,7 +472,11 @@ async function showReaders(id) {
     await loadRooms();
     // จอใหญ่: เปิดห้องแรกที่มีข้อความค้างอ่านให้เลย
     if (!matchMedia('(max-width:760px)').matches && ROOMS.length) openRoom((ROOMS.find(r => r.unread) || ROOMS[0]).id);
-    roomsT = setInterval(() => { if (!document.hidden) loadRooms().catch(() => {}); }, 15000);
+    loadPeople().catch(() => {});
+    roomsT = setInterval(() => {
+      if (document.hidden) return;
+      loadRooms().catch(() => {}); loadPeople().catch(() => {}); refreshRoomMembers();
+    }, 15000);
   } catch (e) {
     fatal(`${esc(e.message)}${e.auth ? '<br><br>เปิดแชทใหม่จากปุ่ม "💬 แชทภายใน" ในระบบ Sales' : ''}`);
   }
