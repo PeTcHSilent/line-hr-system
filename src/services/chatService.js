@@ -98,7 +98,11 @@ async function listRooms(actor) {
                         WHERE m.room_id = r.id AND m.deleted_at IS NULL
                           AND m.id > COALESCE((SELECT last_read_id FROM chat_reads cr
                                                WHERE cr.room_id = r.id AND cr.employee_id = $1), 0)
-                          AND m.sender_employee_id IS DISTINCT FROM $1)::int` : '0'} AS unread
+                          AND m.sender_employee_id IS DISTINCT FROM $1)::int` : '0'} AS unread,
+           ${isEmp ? `(SELECT COUNT(*) FROM chat_mentions cm JOIN chat_messages m ON m.id = cm.message_id
+                        WHERE cm.employee_id = $1 AND m.room_id = r.id AND m.deleted_at IS NULL
+                          AND m.id > COALESCE((SELECT last_read_id FROM chat_reads cr
+                                               WHERE cr.room_id = r.id AND cr.employee_id = $1), 0))::int` : '0'} AS mention_unread
       FROM chat_rooms r
       LEFT JOIN LATERAL (SELECT * FROM chat_messages m WHERE m.room_id = r.id
                           ORDER BY m.id DESC LIMIT 1) lm ON TRUE
@@ -113,7 +117,14 @@ const MSG_COLS = `m.id, m.room_id, m.sender_employee_id, m.sender_admin_id, m.se
   CASE WHEN m.deleted_at IS NULL THEN m.body END AS body,
   CASE WHEN m.deleted_at IS NULL THEN m.attachment_id END AS attachment_id,
   a.filename AS file_name, a.mime AS file_mime, a.size_bytes AS file_size,
-  m.created_at, (m.deleted_at IS NOT NULL) AS deleted`;
+  m.created_at, (m.deleted_at IS NOT NULL) AS deleted, m.mention_all,
+  (SELECT COALESCE(json_agg(json_build_object('id', e.id, 'name', (e.name || COALESCE(' (' || NULLIF(BTRIM(e.nickname), '') || ')', ''))) ORDER BY e.name), '[]'::json)
+     FROM chat_mentions cm JOIN employees e ON e.id = cm.employee_id
+    WHERE cm.message_id = m.id AND NOT m.mention_all) AS mentions,
+  ($ME::int IS NOT NULL AND EXISTS (SELECT 1 FROM chat_mentions cm
+     WHERE cm.message_id = m.id AND cm.employee_id = $ME::int)) AS mentions_me`;
+/** แทน $ME ด้วยลำดับ parameter จริง (id พนักงานผู้ดู / NULL สำหรับแอดมิน) */
+const msgCols = (idx) => MSG_COLS.replace(/\$ME/g, '$' + idx);
 
 /** ข้อความในห้อง — after = ดึงเฉพาะที่ใหม่กว่า (polling), before = เลื่อนดูย้อนหลัง */
 async function listMessages(actor, roomId, { after, before, limit = 50 } = {}) {
@@ -124,12 +135,13 @@ async function listMessages(actor, roomId, { after, before, limit = 50 } = {}) {
   if (after)  { vals.push(after);  cond += ` AND m.id > $${vals.length}`; }
   if (before) { vals.push(before); cond += ` AND m.id < $${vals.length}`; }
   vals.push(lim);
+  vals.push(actor.type === 'employee' ? actor.id : null);
   const r = await db.query(`
     SELECT * FROM (
-      SELECT ${MSG_COLS} FROM chat_messages m
+      SELECT ${msgCols(vals.length)} FROM chat_messages m
         LEFT JOIN chat_attachments a ON a.id = m.attachment_id
        WHERE m.room_id = $1 ${cond}
-       ORDER BY m.id ${after ? 'ASC' : 'DESC'} LIMIT $${vals.length}) x
+       ORDER BY m.id ${after ? 'ASC' : 'DESC'} LIMIT $${vals.length - 1}) x
     ORDER BY id ASC`, vals);
   return { room, messages: r.rows.map(m => decorate(m, actor)) };
 }
@@ -142,7 +154,7 @@ function decorate(m, actor) {
 }
 
 /** ส่งข้อความ (ข้อความและ/หรือไฟล์แนบ) */
-async function postMessage(actor, roomId, { body, file }) {
+async function postMessage(actor, roomId, { body, file, mentions, mention_all }) {
   const room = await getRoom(actor, roomId);
   if (!room.can_post) {
     const e = new Error('ห้องประกาศ โพสต์ได้เฉพาะผู้บริหาร / HR'); e.status = 403; throw e;
@@ -164,15 +176,33 @@ async function postMessage(actor, roomId, { body, file }) {
   }
   if (!text && !attachmentId) { const e = new Error('พิมพ์ข้อความหรือแนบไฟล์ก่อนส่ง'); e.status = 400; throw e; }
 
+  const all = !!mention_all && /@ทุกคน/.test(text);
   const r = await db.query(
-    `INSERT INTO chat_messages (room_id, sender_employee_id, sender_admin_id, sender_name, body, attachment_id)
-     VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+    `INSERT INTO chat_messages (room_id, sender_employee_id, sender_admin_id, sender_name, body, attachment_id, mention_all)
+     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
     [roomId, actor.type === 'employee' ? actor.id : null, actor.type === 'admin' ? actor.id : null,
-     actor.name, text || null, attachmentId]);
+     actor.name, text || null, attachmentId, all]);
   const id = r.rows[0].id;
+
+  // ── แท็ก: เก็บเฉพาะคนที่เป็นสมาชิกห้องจริง (กันแท็กคนนอกห้อง / id มั่ว) ──
+  //   @ทุกคน → แตกเป็นสมาชิกทุกคนของห้อง ณ ตอนส่ง
+  const ids = all ? null
+    : [...new Set((Array.isArray(mentions) ? mentions : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 50);
+  if (all || (ids && ids.length)) {
+    await db.query(`
+      INSERT INTO chat_mentions (message_id, employee_id)
+      SELECT $1, e.id FROM employees e JOIN chat_rooms r ON r.id = $2
+       WHERE e.is_active AND ${MEMBER_SQL('e.id')}
+         AND e.id IS DISTINCT FROM $3
+         ${all ? '' : 'AND e.id = ANY($4::int[])'}
+      ON CONFLICT DO NOTHING`,
+      all ? [id, roomId, actor.type === 'employee' ? actor.id : null]
+          : [id, roomId, actor.type === 'employee' ? actor.id : null, ids]);
+  }
   if (actor.type === 'employee') await markRead(actor, roomId, id);
-  const m = await db.query(`SELECT ${MSG_COLS} FROM chat_messages m
-                             LEFT JOIN chat_attachments a ON a.id = m.attachment_id WHERE m.id = $1`, [id]);
+  const m = await db.query(`SELECT ${msgCols(2)} FROM chat_messages m
+                             LEFT JOIN chat_attachments a ON a.id = m.attachment_id WHERE m.id = $1`,
+                           [id, actor.type === 'employee' ? actor.id : null]);
   return { room, message: decorate(m.rows[0], actor) };
 }
 
@@ -214,7 +244,7 @@ async function readers(actor, messageId) {
   if (!r.rows[0]) { const e = new Error('ไม่พบข้อความ'); e.status = 404; throw e; }
   const room = await getRoom(actor, r.rows[0].room_id);
   const q = await db.query(`
-    SELECT e.id, e.name, e.employee_code, d.name AS department_name,
+    SELECT e.id, (e.name || COALESCE(' (' || NULLIF(BTRIM(e.nickname), '') || ')', '')) AS name, e.employee_code, d.name AS department_name,
            (COALESCE(cr.last_read_id, 0) >= $2) AS has_read, cr.updated_at AS read_at
       FROM employees e
       JOIN chat_rooms r ON r.id = $1
@@ -275,7 +305,7 @@ async function listMembers(actor, roomId = null) {
     roomCond = `AND ${MEMBER_SQL('e.id')}`;
   }
   const q = await db.query(`
-    SELECT e.id, e.name, e.employee_code AS code, d.name AS department,
+    SELECT e.id, (e.name || COALESCE(' (' || NULLIF(BTRIM(e.nickname), '') || ')', '')) AS name, e.nickname, e.employee_code AS code, d.name AS department,
            (SELECT string_agg(b.name, ', ' ORDER BY (b.id = e.branch_id) DESC, b.name) FROM branches b
              WHERE b.id = e.branch_id
                 OR b.id IN (SELECT branch_id FROM employee_branches WHERE employee_id = e.id)) AS branches,

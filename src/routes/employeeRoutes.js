@@ -16,6 +16,7 @@ router.get('/me', resolveLineUser, async (req, res) => {
   res.json({
     id: emp.id,
     name: emp.name,
+    nickname: emp.nickname || null,
     sex: emp.sex,
     employee_code: emp.employee_code,
     department_name: emp.department_name,
@@ -57,7 +58,7 @@ router.get('/', requireAuth, async (req, res) => {
 // POST /api/employee — เพิ่มพนักงานใหม่
 router.post('/', requireAuth, async (req, res) => {
   try {
-    const { employee_code, name, sex, phone_no, email, department_id, role, manager_id, branch_id, branch_ids, hire_date } = req.body;
+    const { employee_code, name, nickname, sex, phone_no, email, department_id, role, manager_id, branch_id, branch_ids, hire_date } = req.body;
 
     if (!employee_code || !name) return res.status(400).json({ error: 'employee_code และ name จำเป็น' });
     if (sex && !['M', 'W'].includes(sex)) return res.status(400).json({ error: 'sex ต้องเป็น M หรือ W' });
@@ -66,6 +67,7 @@ router.post('/', requireAuth, async (req, res) => {
     const emp = await employeeService.createEmployee({
       employeeCode: employee_code.toUpperCase(),
       name,
+      nickname,
       sex,
       phoneNo: phone_no,
       email,

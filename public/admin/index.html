@@ -2287,6 +2287,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0
           <input type="text" id="f-name" placeholder="ชื่อ นามสกุล">
         </div>
         <div class="form-group">
+          <label class="form-label">ชื่อเล่น</label>
+          <input type="text" id="f-nickname" placeholder="เช่น ต้น" maxlength="50">
+        </div>
+        <div class="form-group">
           <label class="form-label">อีเมล</label>
           <input type="email" id="f-email" placeholder="email@example.com">
         </div>
@@ -3405,7 +3409,7 @@ function renderEmpPage() {
     return `<tr style="${active ? '' : 'opacity:.55;background:#fafafa;'}">
       <td><div class="emp-info">
         <div class="emp-avatar" style="${active ? '' : 'background:#9ca3af;'}">${initials}</div>
-        <div><div class="emp-name">${e.name}</div><div class="emp-code">${e.employee_code}</div></div>
+        <div><div class="emp-name">${e.name}${e.nickname ? ` <span style="font-weight:500;color:#0F78D6;">(${escNick(e.nickname)})</span>` : ''}</div><div class="emp-code">${e.employee_code}</div></div>
       </div></td>
       <td><span class="badge ${e.sex==='M'?'badge-m':'badge-w'}">${e.sex==='M'?'ชาย':'หญิง'}</span></td>
       <td>${e.department_name || '—'}</td>
@@ -3446,7 +3450,7 @@ function filterTable() {
     const active = e.is_active !== false;
     if (status === 'active'   && !active) return false;
     if (status === 'inactive' &&  active) return false;
-    return (!kw     || e.name.toLowerCase().includes(kw) || e.employee_code.toLowerCase().includes(kw)) &&
+    return (!kw     || e.name.toLowerCase().includes(kw) || (e.nickname || '').toLowerCase().includes(kw) || e.employee_code.toLowerCase().includes(kw)) &&
            (!dept   || String(e.department_id) === dept) &&
            (!branch || String(e.branch_id) === branch ||
             (e.branches || []).some(b => String(b.id) === branch)) &&
@@ -3485,7 +3489,7 @@ function gotoEmployeeSalary() {
 function openAddModal() {
   editingId = null;
   document.getElementById('modal-title').textContent = 'เพิ่มพนักงานใหม่';
-  ['f-code','f-name','f-phone','f-email','f-start-date'].forEach(id => document.getElementById(id).value = '');
+  ['f-code','f-name','f-nickname','f-phone','f-email','f-start-date'].forEach(id => document.getElementById(id).value = '');
   // พนักงานใหม่ยังไม่มีเงินเดือน → ไปตั้งที่หน้าเงินเดือนพนักงานหลังบันทึก
   setSalaryView(null, true);
   document.getElementById('f-deduct-absent').checked = true; // default: หักเงินรายวัน
@@ -3573,6 +3577,7 @@ async function openEditModal(id) {
   document.getElementById('f-code').value = emp.employee_code;
   document.getElementById('f-code').disabled = true;
   document.getElementById('f-name').value = emp.name || '';
+  document.getElementById('f-nickname').value = emp.nickname || '';
   document.getElementById('f-sex').value = emp.sex || '';
   document.getElementById('f-phone').value = emp.phone_no || '';
   document.getElementById('f-email').value = emp.email || '';
@@ -3658,6 +3663,10 @@ async function adminSetLine(empId) {
   } catch (err) { toast(err.message, 'error'); }
 }
 
+function escNick(v) {
+  return String(v).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
 async function saveEmployee() {
   const name = document.getElementById('f-name').value.trim();
   const code = document.getElementById('f-code').value.trim().toUpperCase();
@@ -3666,6 +3675,7 @@ async function saveEmployee() {
 
   const body = {
     employee_code: code, name,
+    nickname: document.getElementById('f-nickname').value.trim(),
     sex: document.getElementById('f-sex').value || null,
     phone_no: document.getElementById('f-phone').value || null,
     email: document.getElementById('f-email').value || null,

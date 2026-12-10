@@ -31,7 +31,7 @@ const CHAT_SECRET  = ADMIN_SECRET + ':chat';
 
 async function loadEmployee(where, val) {
   const r = await db.query(
-    `SELECT e.id, e.name, e.employee_code, e.role, e.department_id, d.name AS department_name
+    `SELECT e.id, (e.name || COALESCE(' (' || NULLIF(BTRIM(e.nickname), '') || ')', '')) AS name, e.nickname, e.employee_code, e.role, e.department_id, d.name AS department_name
        FROM employees e LEFT JOIN departments d ON d.id = e.department_id
       WHERE ${where} AND e.is_active = TRUE LIMIT 1`, [val]);
   return r.rows[0] || null;
@@ -146,8 +146,8 @@ router.get('/rooms/:id/messages', wrap(async (req, res) => {
 
 router.post('/rooms/:id/messages', wrap(async (req, res) => {
   const roomId = parseInt(req.params.id);
-  const { body, file, notify_line } = req.body || {};
-  const r = await chat.postMessage(req.actor, roomId, { body, file });
+  const { body, file, notify_line, mentions, mention_all } = req.body || {};
+  const r = await chat.postMessage(req.actor, roomId, { body, file, mentions, mention_all });
 
   // แจ้งเตือนทาง LINE — เฉพาะห้องประกาศ และเมื่อผู้โพสต์ติ๊กเลือก (ประหยัดโควตาข้อความ LINE OA)
   let notified = null;

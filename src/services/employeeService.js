@@ -282,7 +282,7 @@ async function updateEmployee(id, fields) {
   //    เพราะ endpoint นั้นบันทึก "ประวัติการปรับ" ให้ด้วย (ใครปรับ เมื่อไหร่ จากเท่าไหร่เป็นเท่าไหร่)
   //    ถ้าปล่อยให้ PUT /api/employee แก้ได้ เงินเดือนจะเปลี่ยนโดยไม่มีร่องรอย
   //    ส่วน base_salary (เงินเดือนเริ่มต้น) เป็นข้อมูลอ้างอิง ไม่ผูกประวัติ จึงยังแก้ทางนี้ได้
-  const allowed = ['name', 'sex', 'phone_no', 'email', 'department_id', 'role', 'manager_id', 'base_salary', 'deduct_absent', 'withhold_tax',
+  const allowed = ['name', 'nickname', 'sex', 'phone_no', 'email', 'department_id', 'role', 'manager_id', 'base_salary', 'deduct_absent', 'withhold_tax',
     'bank_name', 'bank_branch', 'bank_account_no', 'bank_account_name',
     'probation_start_date', 'probation_end_date', 'probation_status', 'branch_id', 'hire_date', 'is_active',
     'notify_attendance'];
@@ -306,7 +306,7 @@ async function updateEmployee(id, fields) {
   for (const key of allowed) {
     if (fields[key] !== undefined) {
       setClauses.push(`${key} = $${idx++}`);
-      values.push(fields[key]);
+      values.push(key === 'nickname' ? cleanNickname(fields[key]) : fields[key]);
     }
   }
   if (setClauses.length === 0) {
@@ -351,7 +351,7 @@ async function searchEmployees({ keyword, departmentId, role, branchId, includeI
   let idx = 1;
 
   if (keyword) {
-    conditions.push(`(e.name ILIKE $${idx} OR e.employee_code ILIKE $${idx})`);
+    conditions.push(`(e.name ILIKE $${idx} OR e.nickname ILIKE $${idx} OR e.employee_code ILIKE $${idx})`);
     values.push(`%${keyword}%`);
     idx++;
   }
@@ -372,7 +372,7 @@ async function searchEmployees({ keyword, departmentId, role, branchId, includeI
   }
 
   const result = await db.query(
-    `SELECT e.id, e.employee_code, e.name, e.sex, e.phone_no, e.email,
+    `SELECT e.id, e.employee_code, e.name, e.nickname, e.sex, e.phone_no, e.email,
             e.role, e.department_id, e.manager_id, e.line_user_id,
             e.branch_id, e.created_at,
             d.name AS department_name,
@@ -393,7 +393,13 @@ async function searchEmployees({ keyword, departmentId, role, branchId, includeI
 /**
  * เพิ่มพนักงานใหม่
  */
-async function createEmployee({ employeeCode, name, sex, phoneNo, email, departmentId, role, managerId, branchId, branchIds, hireDate }) {
+/** ชื่อเล่น: ตัดช่องว่าง ว่าง = null ยาวสุด 50 */
+function cleanNickname(v) {
+  const t = String(v == null ? '' : v).trim().slice(0, 50);
+  return t || null;
+}
+
+async function createEmployee({ employeeCode, name, nickname, sex, phoneNo, email, departmentId, role, managerId, branchId, branchIds, hireDate }) {
   // ❗ ตรวจรหัสซ้ำเองก่อน เพื่อให้ได้ข้อความที่คนอ่านรู้เรื่อง
   //   ปล่อยให้ชนที่ฐานข้อมูลจะได้ข้อความแบบ
   //   'duplicate key value violates unique constraint "uq_employees_code_active"'
@@ -406,10 +412,11 @@ async function createEmployee({ employeeCode, name, sex, phoneNo, email, departm
 
   const result = await db.query(
     `INSERT INTO employees
-       (employee_code, name, sex, phone_no, email, department_id, role, manager_id, branch_id, hire_date)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       (employee_code, name, sex, phone_no, email, department_id, role, manager_id, branch_id, hire_date, nickname)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
      RETURNING *`,
-    [employeeCode, name, sex, phoneNo, email, departmentId, role || 'employee', managerId || null, branchId || null, hireDate || null]
+    [employeeCode, name, sex, phoneNo, email, departmentId, role || 'employee', managerId || null, branchId || null, hireDate || null,
+     cleanNickname(nickname)]
   );
   const emp = result.rows[0];
   // สังกัดหลายสาขา — ตัวแรกเป็นสาขาหลัก
