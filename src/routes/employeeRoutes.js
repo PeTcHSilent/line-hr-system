@@ -286,7 +286,7 @@ router.post('/:id/rehire', requireAuth, async (req, res) => {
 router.put('/:id', requireAuth, async (req, res) => {
   try {
     const {
-      name, sex, phone_no, email, department_id, role, manager_id, salary, base_salary, deduct_absent, withhold_tax,
+      name, nickname, sex, phone_no, email, department_id, role, manager_id, salary, base_salary, deduct_absent, withhold_tax,
       bank_name, bank_branch, bank_account_no, bank_account_name,
       probation_start_date, probation_end_date, probation_status, branch_id, branch_ids, hire_date, is_active,
       notify_attendance,
@@ -325,7 +325,7 @@ router.put('/:id', requireAuth, async (req, res) => {
       return res.json({ success: true, message: `รับ ${r.employee.name} กลับแล้ว — ${r.note}` });
     }
     const emp = await employeeService.updateEmployee(req.params.id, {
-      name, sex, phone_no, email, department_id, role, manager_id,
+      name, nickname, sex, phone_no, email, department_id, role, manager_id,
       salary: salary !== undefined ? (parseFloat(salary) || 0) : undefined,
       base_salary: base_salary !== undefined ? (parseFloat(base_salary) || 0) : undefined,
       deduct_absent: deduct_absent !== undefined ? Boolean(deduct_absent) : undefined,
