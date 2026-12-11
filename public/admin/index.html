@@ -92,6 +92,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0
 .col-search{width:100%;padding:4px 6px;font-size:11px;border:1px solid var(--border);border-radius:4px;margin-top:4px;}
 /* emp card */
 .emp-name{font-weight:600;}
+.nick{font-weight:500;color:#0F78D6;}
 /* calendar */
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;}
 .cal-header-day{text-align:center;font-size:11px;font-weight:700;color:var(--muted);padding:6px;}
@@ -3154,7 +3155,7 @@ async function loadDashboard() {
         } else {
           tbody.innerHTML = recent.map(e => `<tr>
             <td style="font-size:12px;font-weight:600;">${e.employee_code || '—'}</td>
-            <td>${e.name || e.full_name || '—'}</td>
+            <td>${e.name || e.full_name || '—'}${EE(e)}</td>
             <td>${e.department_name || '—'}</td>
             <td>${e.position || '—'}</td>
             <td><span class="badge ${e.is_active !== false ? 'badge-success' : 'badge-danger'}">${e.is_active !== false ? 'ปกติ' : 'ไม่ใช้งาน'}</span></td>
@@ -3204,7 +3205,7 @@ async function loadDashboard() {
           const thMo = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
           const fmtDay = v => { if(!v) return '—'; const d=new Date(v); if(isNaN(d)) return '—'; return `${d.getDate()} ${thMo[d.getMonth()]} ${d.getFullYear()+543}`; };
           tbody.innerHTML = list.slice(0,5).map(r => `<tr>
-            <td style="font-size:12px;">${r.employee_name||'—'}</td>
+            <td style="font-size:12px;">${r.employee_name||'—'}${EN(r)}</td>
             <td><span class="badge badge-warning" style="font-size:11px;">${r.leave_type_name||'—'}</span></td>
             <td style="font-size:11px;">${fmtDay(r.created_at)}</td>
             <td>
@@ -3235,7 +3236,7 @@ async function loadDashboard() {
           const thMoOT = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
           const fmtDayOT = v => { if(!v) return '—'; const d=new Date(v); if(isNaN(d)) return '—'; return `${d.getDate()} ${thMoOT[d.getMonth()]} ${d.getFullYear()+543}`; };
           tbody.innerHTML = pending.slice(0,5).map(r => `<tr>
-            <td style="font-size:12px;">${r.employee_name||'—'}</td>
+            <td style="font-size:12px;">${r.employee_name||'—'}${EN(r)}</td>
             <td style="font-size:11px;">${fmtDayOT(r.created_at)}</td>
             <td style="font-size:12px;">${parseFloat(r.total_hours||0).toFixed(1)} ชม.</td>
             <td>
@@ -3323,6 +3324,7 @@ async function loadEmployees() {
     }
     allEmployees = await res.json();
     if (!Array.isArray(allEmployees)) allEmployees = [];
+    setNicks(allEmployees);
     renderTable(allEmployees);
     updateStats(allEmployees.filter(e => e.is_active !== false));
     populateDeptFilter();
@@ -3363,7 +3365,7 @@ function populateManagerSelect() {
   sel.innerHTML = '<option value="">— ไม่มี —</option>';
   allEmployees.filter(e => e.role === 'manager' || e.role === 'admin').forEach(e => {
     const opt = document.createElement('option');
-    opt.value = e.id; opt.textContent = `${e.name} (${e.employee_code})`;
+    opt.value = e.id; opt.textContent = `${e.name}${EET(e)} (${e.employee_code})`;
     sel.appendChild(opt);
   });
 }
@@ -3409,7 +3411,7 @@ function renderEmpPage() {
     return `<tr style="${active ? '' : 'opacity:.55;background:#fafafa;'}">
       <td><div class="emp-info">
         <div class="emp-avatar" style="${active ? '' : 'background:#9ca3af;'}">${initials}</div>
-        <div><div class="emp-name">${e.name}${e.nickname ? ` <span style="font-weight:500;color:#0F78D6;">(${escNick(e.nickname)})</span>` : ''}</div><div class="emp-code">${e.employee_code}</div></div>
+        <div><div class="emp-name">${e.name}${EE(e)}</div><div class="emp-code">${e.employee_code}</div></div>
       </div></td>
       <td><span class="badge ${e.sex==='M'?'badge-m':'badge-w'}">${e.sex==='M'?'ชาย':'หญิง'}</span></td>
       <td>${e.department_name || '—'}</td>
@@ -3573,7 +3575,7 @@ async function openEditModal(id) {
   editingId = id;
   const emp = allEmployees.find(e => e.id === id);
   if (!emp) return;
-  document.getElementById('modal-title').textContent = `แก้ไข — ${emp.name}`;
+  document.getElementById('modal-title').textContent = `แก้ไข — ${emp.name}${EET(emp)}`;
   document.getElementById('f-code').value = emp.employee_code;
   document.getElementById('f-code').disabled = true;
   document.getElementById('f-name').value = emp.name || '';
@@ -3662,6 +3664,37 @@ async function adminSetLine(empId) {
     loadEmployees();
   } catch (err) { toast(err.message, 'error'); }
 }
+
+// ─── ชื่อเล่นพนักงาน: แสดงต่อท้ายชื่อทุกจุดบนหน้าจอ ───────────────────
+//   (ยกเว้นเอกสารทางการ: สลิปเงินเดือน, รายงานภาษี, ไฟล์ CSV — ใช้ชื่อจริงอย่างเดียว)
+const NICK = { byId: {}, byCode: {} };
+function setNicks(list) {
+  (list || []).forEach(e => {
+    if (!e || e.id == null) return;
+    const n = (e.nickname || '').trim();
+    NICK.byId[e.id] = n;
+    if (e.employee_code) NICK.byCode[String(e.employee_code).toUpperCase()] = n;
+  });
+}
+function nickFor(id, code) {
+  if (id != null && NICK.byId[id] !== undefined) return NICK.byId[id];
+  if (code && NICK.byCode[String(code).toUpperCase()] !== undefined) return NICK.byCode[String(code).toUpperCase()];
+  return '';
+}
+function nickHtml(n) { return n ? ` <span class="nick">(${escNick(n)})</span>` : ''; }
+const _rowNick = r => r ? (r.employee_nickname || nickFor(r.employee_id, r.employee_code)) : '';
+const _empNick = e => e ? ((e.nickname != null ? String(e.nickname).trim() : '') || nickFor(e.id, e.employee_code)) : '';
+function EN(r)  { return nickHtml(_rowNick(r)); }                  // แถวที่มี employee_name (HTML)
+function ENT(r) { const n = _rowNick(r); return n ? ` (${n})` : ''; } // แถว (ข้อความล้วน)
+function EE(e)  { return nickHtml(_empNick(e)); }                  // อ็อบเจกต์พนักงาน (HTML)
+function EET(e) { const n = _empNick(e); return n ? ` (${n})` : ''; } // อ็อบเจกต์พนักงาน (ข้อความล้วน)
+// โหลดรายชื่อชื่อเล่นตั้งแต่เปิดหน้า (หน้าอื่นที่ไม่ได้ผ่านหน้าพนักงานก็เห็นชื่อเล่น)
+setTimeout(async () => {
+  try {
+    const r = await apiFetch(`${API}/api/employee/?include_inactive=true`);
+    if (r.ok) { const list = await r.json(); if (Array.isArray(list)) setNicks(list); }
+  } catch (_) {}
+}, 0);
 
 function escNick(v) {
   return String(v).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -3907,7 +3940,7 @@ async function viewDeptDetail(id, name) {
         <td><span class="emp-code" style="font-size:12px;">${e.employee_code}</span></td>
         <td><div class="emp-info">
           <div class="emp-avatar" style="width:28px;height:28px;font-size:11px;">${e.name.trim().split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase()}</div>
-          <span class="emp-name">${e.name}</span>
+          <span class="emp-name">${e.name}${EE(e)}</span>
         </div></td>
         <td><span class="badge ${roleMap[e.role]||''}">${e.role}</span></td>
         <td style="font-size:12px;">${e.email || '—'}</td>
@@ -4130,7 +4163,7 @@ function filterArTable() {
     // per-column searches (col 0-6: employee_code, name, dept, position, event_type_label, date, time)
     const cols = [
       (r.employee_code || '').toLowerCase(),
-      (r.employee_name || '').toLowerCase(),
+      (r.employee_name || '').toLowerCase(), ENT(r).toLowerCase(),
       (r.department_name || '').toLowerCase(),
       (r.position || '').toLowerCase(),
       r.event_type === 'clock_in' ? 'clock in' : 'clock out',
@@ -4180,7 +4213,7 @@ function renderArTable() {
 
     return `<tr>
       <td style="font-family:monospace;font-size:11px;">${r.employee_code || '—'}</td>
-      <td>${r.employee_name || '—'}</td>
+      <td>${r.employee_name || '—'}${EN(r)}</td>
       <td>${r.department_name || '—'}</td>
       <td style="font-size:11px;color:#6b7280;">${r.position || '—'}</td>
       <td>${typeLabel}</td>
@@ -4279,7 +4312,7 @@ function filterAttendance() {
   const kw = (document.getElementById('att-search').value || '').toLowerCase();
   const data = kw
     ? allAttendance.filter(r =>
-        (r.employee_name || '').toLowerCase().includes(kw) ||
+        ((r.employee_name || '') + ENT(r)).toLowerCase().includes(kw) ||
         (r.employee_code || '').toLowerCase().includes(kw)
       )
     : allAttendance;
@@ -4310,7 +4343,7 @@ function filterAttendance() {
     return `<tr>
       <td><div class="emp-info">
         <div class="emp-avatar" style="width:28px;height:28px;font-size:11px;">${initials}</div>
-        <div><div class="emp-name">${r.employee_name}</div><div class="emp-code">${r.employee_code||''}</div></div>
+        <div><div class="emp-name">${r.employee_name}${EN(r)}</div><div class="emp-code">${r.employee_code||''}</div></div>
       </div></td>
       <td style="font-size:12px;">${r.department_name||'—'}</td>
       <td style="font-size:12px;">${r.branch_name||'—'}</td>
@@ -4358,7 +4391,7 @@ async function openAttAdd() {
       (Array.isArray(list) ? list : []).forEach(e => {
         const o = document.createElement('option');
         o.value = e.id;
-        o.textContent = `${e.name}${e.employee_code ? ' (' + e.employee_code + ')' : ''}`;
+        o.textContent = `${e.name}${EET(e)}${e.employee_code ? ' (' + e.employee_code + ')' : ''}`;
         sel.appendChild(o);
       });
     } catch (err) { toast('โหลดรายชื่อพนักงานไม่สำเร็จ', 'error'); }
@@ -4382,7 +4415,7 @@ function openAttEdit(rec) {
   document.getElementById('att-edit-out').value      = attTimeValue(rec.check_out);
   document.getElementById('att-edit-note').value     = rec.note || '';
   document.getElementById('att-edit-who').textContent =
-    `${rec.employee_name}${rec.employee_code ? ' (' + rec.employee_code + ')' : ''}`;
+    `${rec.employee_name}${ENT(rec)}${rec.employee_code ? ' (' + rec.employee_code + ')' : ''}`;
   document.getElementById('att-edit-when').textContent =
     new Date(rec.work_date).toLocaleDateString('th-TH', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
   openModal('att-edit-modal');
@@ -4476,7 +4509,7 @@ function filterLeaveRecords() {
   const kw = (document.getElementById('lr-search').value || '').toLowerCase();
   const data = kw
     ? allLeaveRecords.filter(r =>
-        (r.employee_name || '').toLowerCase().includes(kw) ||
+        ((r.employee_name || '') + ENT(r)).toLowerCase().includes(kw) ||
         (r.employee_code || '').toLowerCase().includes(kw)
       )
     : allLeaveRecords;
@@ -4510,7 +4543,7 @@ function filterLeaveRecords() {
       <td style="color:#9ca3af;font-size:12px;">#${r.id}</td>
       <td><div class="emp-info">
         <div class="emp-avatar" style="width:28px;height:28px;font-size:11px;">${initials}</div>
-        <div><div class="emp-name">${r.employee_name}</div><div class="emp-code">${r.employee_code || ''}</div></div>
+        <div><div class="emp-name">${r.employee_name}${EN(r)}</div><div class="emp-code">${r.employee_code || ''}</div></div>
       </div></td>
       <td style="font-size:12px;">${r.department_name || '—'}</td>
       <td style="font-size:12px;font-weight:500;color:#1357B0;">${r.leave_type_name}</td>
@@ -4574,7 +4607,7 @@ async function initLeaveBalanceEmpDropdown() {
     list.forEach(e => {
       const opt = document.createElement('option');
       opt.value = e.id;
-      opt.textContent = `${e.employee_code || ''} ${e.name}`.trim();
+      opt.textContent = `${e.employee_code || ''} ${e.name}${EET(e)}`.trim();
       sel.appendChild(opt);
     });
     sel.dataset.loaded = '1';
@@ -4755,7 +4788,7 @@ function initOT() {
       allEmployees.filter(e => e.is_active !== false).forEach(e => {
         const opt = document.createElement('option');
         opt.value = e.id;
-        opt.textContent = `${e.name}${e.employee_code ? ' ('+e.employee_code+')' : ''}`;
+        opt.textContent = `${e.name}${EET(e)}${e.employee_code ? ' ('+e.employee_code+')' : ''}`;
         sel.appendChild(opt);
       });
     });
@@ -4810,7 +4843,7 @@ async function loadOT() {
         <td style="color:#9ca3af;font-size:12px;">#${r.id}</td>
         <td><div class="emp-info">
           <div class="emp-avatar" style="width:28px;height:28px;font-size:11px;">${initials}</div>
-          <div><div class="emp-name">${r.employee_name||'—'}</div><div class="emp-code">${r.employee_code||''}</div></div>
+          <div><div class="emp-name">${r.employee_name||'—'}${EN(r)}</div><div class="emp-code">${r.employee_code||''}</div></div>
         </div></td>
         <td style="font-size:12px;">${r.department_name||'—'}</td>
         <td style="font-size:12px;">${fmtDate(r.ot_date)}</td>
@@ -4888,7 +4921,7 @@ async function loadOTReport() {
         <td>
           <div class="emp-info" style="display:flex;align-items:center;gap:8px;">
             <div class="emp-avatar" style="width:28px;height:28px;font-size:11px;">${initials}</div>
-            <div class="emp-name">${r.employee_name || '—'}</div>
+            <div class="emp-name">${r.employee_name || '—'}${EN(r)}</div>
           </div>
         </td>
         <td style="font-size:12px;">${r.department_name || '—'}</td>
@@ -5203,7 +5236,7 @@ async function loadReport() {
     if (!reportData.length) { tbody.innerHTML = '<tr><td colspan="11" class="no-data">ไม่พบข้อมูล</td></tr>'; return; }
     tbody.innerHTML = reportData.map(r => `<tr>
       <td style="font-size:12px;color:#6b7280;">${r.employee_code}</td>
-      <td><div class="emp-name" style="font-size:13px;">${r.employee_name}</div></td>
+      <td><div class="emp-name" style="font-size:13px;">${r.employee_name}${EN(r)}</div></td>
       <td style="font-size:12px;">${r.department_name||'—'}</td>
       <td>${r.checkin_days||0}</td>
       <td>${parseFloat(r.avg_hours||0).toFixed(1)}</td>
@@ -5264,7 +5297,7 @@ async function loadCalendar() {
       for (let cur = new Date(d); cur <= end; cur.setDate(cur.getDate()+1)) {
         const key = cur.toISOString().slice(0,10);
         if (!leavesByDate[key]) leavesByDate[key] = [];
-        leavesByDate[key].push(l.employee_name + ' (' + l.leave_type_name + ')');
+        leavesByDate[key].push(l.employee_name + ENT(l) + ' (' + l.leave_type_name + ')');
       }
     });
 
@@ -5706,7 +5739,7 @@ function renderPayroll() {
   };
   tbody.innerHTML = payrollData.map(r => `<tr>
     <td style="font-size:11px;color:#6b7280;">${r.employee_code||'—'}</td>
-    <td>${r.employee_name||'—'}</td>
+    <td>${r.employee_name||'—'}${EN(r)}</td>
     <td style="font-size:12px;">${r.department_name||'—'}</td>
     <td style="text-align:right;font-family:monospace;">${fmt(r.salary)}${r.paid_days != null
       ? `<div title="${(r.pay_period_note||'').replace(/"/g,'&quot;')}" style="font-size:10px;color:#d97706;font-family:inherit;white-space:nowrap">⏱ ${r.paid_days} วัน / เต็ม ${fmt(r.base_salary)}</div>` : ''}</td>
@@ -6153,7 +6186,7 @@ function populateEmployeeSelect(selectId) {
   el.innerHTML = '<option value="">— เลือกพนักงาน —</option>';
   (allEmployees || []).filter(e => e.is_active !== false).forEach(e => {
     const opt = document.createElement('option');
-    opt.value = e.id; opt.textContent = `${e.name} (${e.employee_code || '-'})`;
+    opt.value = e.id; opt.textContent = `${e.name}${EET(e)} (${e.employee_code || '-'})`;
     el.appendChild(opt);
   });
   if (prev) el.value = prev;
@@ -6184,7 +6217,7 @@ function renderDocumentTable() {
   const tbody  = document.getElementById('doc-tbody');
   const search = (document.getElementById('doc-search')?.value || '').trim().toLowerCase();
   const rows = allDocuments.filter(d =>
-    !search || (d.employee_name||'').toLowerCase().includes(search) || (d.employee_code||'').toLowerCase().includes(search)
+    !search || ((d.employee_name||'') + ENT(d)).toLowerCase().includes(search) || (d.employee_code||'').toLowerCase().includes(search)
   );
   if (!rows.length) { tbody.innerHTML = '<tr><td colspan="8" class="no-data">ไม่พบเอกสาร</td></tr>'; return; }
 
@@ -6197,7 +6230,7 @@ function renderDocumentTable() {
   };
 
   tbody.innerHTML = rows.map(d => `<tr>
-    <td>${d.employee_name||'—'} <span style="color:#9ca3af;font-size:11px;">(${d.employee_code||'-'})</span></td>
+    <td>${d.employee_name||'—'}${EN(d)} <span style="color:#9ca3af;font-size:11px;">(${d.employee_code||'-'})</span></td>
     <td style="font-size:12px;">${d.department_name||'—'}</td>
     <td style="font-size:13px;">${DOC_TYPE_LABEL[d.doc_type]||d.doc_type}</td>
     <td style="font-size:12px;color:#6b7280;">${d.doc_number||'—'}</td>
@@ -6227,7 +6260,7 @@ function openEditDocument(id) {
   const d = allDocuments.find(x => x.id === id);
   if (!d) return;
   document.getElementById('doc-edit-id').value = d.id;
-  document.getElementById('doc-modal-title').textContent = `แก้ไขเอกสาร — ${d.employee_name}`;
+  document.getElementById('doc-modal-title').textContent = `แก้ไขเอกสาร — ${d.employee_name}${ENT(d)}`;
   populateEmployeeSelect('doc-employee');
   document.getElementById('doc-employee').value = d.employee_id;
   document.getElementById('doc-type').value = d.doc_type;
@@ -6319,7 +6352,7 @@ function renderAssetTable() {
 
   tbody.innerHTML = rows.map(a => {
     const [bg,col,txt] = AST_STATUS_LABEL[a.status] || AST_STATUS_LABEL.available;
-    const holder = a.current_employee_name ? `${a.current_employee_name}` : '<span style="color:#9ca3af;">—</span>';
+    const holder = a.current_employee_name ? `${a.current_employee_name}${nickHtml(nickFor(a.current_employee_id))}` : '<span style="color:#9ca3af;">—</span>';
     const actions = [];
     if (a.status === 'available') {
       actions.push(`<button class="btn btn-primary btn-sm" onclick="openAssignAsset(${a.id})">เบิก</button>`);
@@ -6687,7 +6720,7 @@ function renderWarnings() {
   const typeLabel = { late: '⏰ สาย', absent: '❌ ขาดงาน' };
   tbody.innerHTML = warnData.map(w => `<tr>
     <td style="font-size:11px;color:#6b7280;">${w.employee_code||'—'}</td>
-    <td>${w.employee_name||'—'}</td>
+    <td>${w.employee_name||'—'}${EN(w)}</td>
     <td style="font-size:12px;">${w.department_name||'—'}</td>
     <td><span style="padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;background:${w.warning_type==='late'?'#fff7ed':'#fef2f2'};color:${w.warning_type==='late'?'#c2410c':'#991b1b'}">${typeLabel[w.warning_type]||w.warning_type}</span></td>
     <td>${w.warning_date ? new Date(w.warning_date).toLocaleDateString('th-TH') : '—'}</td>
@@ -6714,7 +6747,7 @@ async function showAddExpenseModal() {
     const res = await apiFetch(`${API}/api/employee`);
     const emps = await res.json();
     empOptions += emps.filter(e => e.is_active !== false).map(e =>
-      `<option value="${e.id}">${e.employee_code} — ${e.name}</option>`
+      `<option value="${e.id}">${e.employee_code} — ${e.name}${EET(e)}</option>`
     ).join('');
   } catch(e) {}
   const today = new Date().toISOString().slice(0,10);
@@ -6798,7 +6831,7 @@ async function showAddExpenseModal() {
     const res = await apiFetch(`${API}/api/employee`);
     const emps = await res.json();
     empOptions += emps.filter(e => e.is_active !== false).map(e =>
-      `<option value="${e.id}">${e.employee_code} — ${e.name}</option>`
+      `<option value="${e.id}">${e.employee_code} — ${e.name}${EET(e)}</option>`
     ).join('');
   } catch(e) {}
   const today = new Date().toISOString().slice(0,10);
@@ -6894,7 +6927,7 @@ async function showSetProbationModal() {
     const res = await apiFetch(`${API}/api/employee`);
     const emps = await res.json();
     empOptions += emps.filter(e => e.is_active !== false).map(e =>
-      `<option value="${e.id}">${e.employee_code} — ${e.name}</option>`
+      `<option value="${e.id}">${e.employee_code} — ${e.name}${EET(e)}</option>`
     ).join('');
   } catch(e) {}
   const today  = new Date().toISOString().slice(0,10);
@@ -7019,7 +7052,7 @@ async function loadExpenses() {
       if (c.status === 'pending')  actions = '<button class="btn btn-success btn-xs" onclick="approveExpense(' + c.id + ')">✅ อนุมัติ</button> <button class="btn btn-danger btn-xs" onclick="rejectExpense(' + c.id + ')">❌ ปฏิเสธ</button>';
       else if (c.status === 'approved') actions = '<button class="btn btn-secondary btn-xs" onclick="markExpensePaid(' + c.id + ')">💸 จ่ายแล้ว</button>';
       return '<tr><td style="font-size:12px;white-space:nowrap">' + date + '</td>' +
-        '<td><b>' + (c.employee_name||'-') + '</b><br><span style="font-size:11px;color:#9ca3af">' + (c.employee_code||'') + '</span></td>' +
+        '<td><b>' + (c.employee_name||'-') + EN(c) + '</b><br><span style="font-size:11px;color:#9ca3af">' + (c.employee_code||'') + '</span></td>' +
         '<td style="font-size:12px">' + (c.department_name||'-') + '</td>' +
         '<td style="font-size:12px">' + (EXP_CAT_LABEL[c.category]||c.category) + '</td>' +
         '<td style="max-width:200px;white-space:normal;font-size:12px">' + c.description + '</td>' +
@@ -7139,7 +7172,7 @@ async function loadProbation() {
           : '<span style="font-size:11px;color:#94a3b8">—</span>';
       return '<tr>' +
         '<td style="font-size:12px;color:#6b7280">' + (e.employee_code||'-') + '</td>' +
-        '<td><b>' + (e.name||e.full_name||'-') + '</b><br><span style="font-size:11px;color:#9ca3af">' + (e.department_name||'') + '</span></td>' +
+        '<td><b>' + (e.name||e.full_name||'-') + EE(e) + '</b><br><span style="font-size:11px;color:#9ca3af">' + (e.department_name||'') + '</span></td>' +
         '<td style="font-size:12px">' + (e.position||e.role||'-') + '</td>' +
         '<td style="font-size:12px">' + fmtDate(startDateVal) + '</td>' +
         '<td style="font-size:12px">' + fmtDate(e.probation_end_date) + '</td>' +
@@ -7376,7 +7409,7 @@ async function loadDashboard() {
         const recent = list.slice(0, 10);
         tbody.innerHTML = recent.length ? recent.map(e => `<tr>
           <td style="font-size:12px;font-weight:600;">${e.employee_code||'—'}</td>
-          <td>${e.name||'—'}</td><td>${e.department_name||'—'}</td>
+          <td>${e.name||'—'}${EE(e)}</td><td>${e.department_name||'—'}</td>
           <td>${e.position||'—'}</td>
           <td><span class="badge ${e.is_active!==false?'badge-success':'badge-danger'}">${e.is_active!==false?'ปกติ':'ไม่ใช้งาน'}</span></td>
         </tr>`).join('') : '<tr><td colspan="5" class="no-data">ไม่พบข้อมูล</td></tr>';
@@ -7421,7 +7454,7 @@ async function loadDashboard() {
         const _thMoL = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
         const _fmtL = v => { if(!v) return '—'; const d=new Date(v); if(isNaN(d)) return '—'; return `${d.getDate()} ${_thMoL[d.getMonth()]} ${d.getFullYear()+543}`; };
         tbody.innerHTML = list.slice(0,5).map(l => `<tr>
-          <td style="font-size:12px;">${l.employee_name||'—'}</td>
+          <td style="font-size:12px;">${l.employee_name||'—'}${EN(l)}</td>
           <td><span class="badge badge-warning" style="font-size:11px;">${l.leave_type_name||'—'}</span></td>
           <td style="font-size:11px;">${_fmtL(l.created_at)}</td>
           <td>
@@ -7445,7 +7478,7 @@ async function loadDashboard() {
         const _thMoO = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
         const _fmtO = v => { if(!v) return '—'; const d=new Date(v); if(isNaN(d)) return '—'; return `${d.getDate()} ${_thMoO[d.getMonth()]} ${d.getFullYear()+543}`; };
         tbody.innerHTML = list.slice(0,5).map(o => `<tr>
-          <td style="font-size:12px;">${o.employee_name||'—'}</td>
+          <td style="font-size:12px;">${o.employee_name||'—'}${EN(o)}</td>
           <td style="font-size:11px;">${_fmtO(o.created_at)}</td>
           <td style="font-size:12px;">${parseFloat(o.total_hours||o.hours||0).toFixed(1)} ชม.</td>
           <td>
@@ -7975,7 +8008,7 @@ async function initShift() {
       const r = await apiFetch(`${API}/api/employee`);
       if (r.ok) {
         const emps = await r.json();
-        (Array.isArray(emps) ? emps : []).forEach(e => empSel.add(new Option(`${e.employee_code} ${e.name}`, e.id)));
+        (Array.isArray(emps) ? emps : []).forEach(e => empSel.add(new Option(`${e.employee_code} ${e.name}${EET(e)}`, e.id)));
       }
     } catch {}
   }
@@ -8075,7 +8108,7 @@ async function loadShiftAssignments() {
     if (!d.length) { tbody.innerHTML = '<tr><td colspan="6" class="no-data">ยังไม่มีการกำหนดกะ</td></tr>'; return; }
     const DOW = ['','จ','อ','พ','พฤ','ศ','ส','อา'];
     tbody.innerHTML = d.map(a => `<tr>
-      <td><span style="font-weight:600;">${a.employee_code}</span> ${a.employee_name}</td>
+      <td><span style="font-weight:600;">${a.employee_code}</span> ${a.employee_name}${EN(a)}</td>
       <td><span class="badge badge-info" style="background:#e0f2fe;color:#0369a1;">${a.shift_name}</span><br>
           <small style="color:#64748b;">${a.start_time?.slice(0,5)||''} – ${a.end_time?.slice(0,5)||''}</small></td>
       <td style="font-size:12px;">${a.effective_date||'—'}</td>
@@ -8103,7 +8136,7 @@ async function showAssignShiftModal() {
         <div><label style="font-size:12px;font-weight:600;color:#374151;display:block;margin-bottom:4px;">พนักงาน *</label>
           <select id="as-emp" style="width:100%;padding:8px 12px;border:1px solid #e2e8f0;border-radius:8px;font-size:13px;">
             <option value="">-- เลือกพนักงาน --</option>
-            ${emps.map(e => `<option value="${e.id}">${e.employee_code} ${e.name}</option>`).join('')}
+            ${emps.map(e => `<option value="${e.id}">${e.employee_code} ${e.name}${EET(e)}</option>`).join('')}
           </select></div>
         <div><label style="font-size:12px;font-weight:600;color:#374151;display:block;margin-bottom:4px;">กะ *</label>
           <select id="as-shift" style="width:100%;padding:8px 12px;border:1px solid #e2e8f0;border-radius:8px;font-size:13px;">
@@ -8164,7 +8197,7 @@ async function initLeaveQuota() {
       const r = await apiFetch(`${API}/api/employee`);
       if (r.ok) {
         const emps = await r.json();
-        (Array.isArray(emps) ? emps : []).forEach(e => sel.add(new Option(`${e.employee_code} ${e.name}`, e.id)));
+        (Array.isArray(emps) ? emps : []).forEach(e => sel.add(new Option(`${e.employee_code} ${e.name}${EET(e)}`, e.id)));
       }
     } catch {}
   }
@@ -8272,7 +8305,7 @@ async function calcEmployeeQuota() {
     if (!res.ok) throw new Error(d.error || 'ล้มเหลว');
     result.innerHTML = `
       <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px;margin-bottom:12px;">
-        <p style="font-size:13px;font-weight:600;color:#166534;margin:0 0 4px;">${d.employee_name}</p>
+        <p style="font-size:13px;font-weight:600;color:#166534;margin:0 0 4px;">${d.employee_name}${EN(d)}</p>
         <p style="font-size:12px;color:#166534;margin:0;">อายุงาน: <strong>${d.seniority_years} ปี</strong> ${d.hire_date?'(เริ่มงาน '+new Date(d.hire_date).toLocaleDateString('th-TH')+')':(d.hire_date===null?'<span style="color:#dc2626;">⚠️ ยังไม่กำหนดวันเริ่มงาน</span>':'')}</p>
       </div>
       <table style="width:100%;border-collapse:collapse;font-size:13px;">
@@ -8369,7 +8402,7 @@ function renderOrgChart() {
     return `<div class="oc2-card" style="border-color:${color};">
       <div class="oc2-av" style="background:${color}22;border-color:${color};">${node.sex==='W'?'👩':'👨'}</div>
       <div style="font-size:11px;font-weight:700;color:${color};margin-bottom:1px;">${node.employee_code||''}</div>
-      <div style="font-size:12px;font-weight:600;color:#1e293b;line-height:1.3;margin-bottom:2px;">${node.name||'—'}</div>
+      <div style="font-size:12px;font-weight:600;color:#1e293b;line-height:1.3;margin-bottom:2px;">${node.name||'—'}${EE(node)}</div>
       ${dept}
       <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${node.role||''}</div>
     </div>`;
@@ -9132,7 +9165,7 @@ async function loadSalaryAdj() {
   tbody.innerHTML = rows.map(r => `
     <tr>
       <td>${r.employee_code}</td>
-      <td>${r.employee_name}</td>
+      <td>${r.employee_name}${EN(r)}</td>
       <td>${r.department_name || '—'}</td>
       <td style="text-align:right;">฿${fmt(r.old_salary)}</td>
       <td style="text-align:right;color:#16a34a;">+฿${fmt(r.diff_amount)}</td>
@@ -9162,7 +9195,7 @@ async function openSalaryOneModal(empId) {
 
   const sel = document.getElementById('sa-one-emp');
   sel.innerHTML = _saAllEmps.map(e =>
-    `<option value="${e.id}" data-salary="${e.salary||0}" ${e.id == empId ? 'selected' : ''}>${e.employee_code} — ${e.name} (฿${parseFloat(e.salary||0).toLocaleString('th-TH')})</option>`
+    `<option value="${e.id}" data-salary="${e.salary||0}" ${e.id == empId ? 'selected' : ''}>${e.employee_code} — ${e.name}${EET(e)} (฿${parseFloat(e.salary||0).toLocaleString('th-TH')})</option>`
   ).join('');
   sel.onchange = () => updateSalaryOneEmpInfo();
   updateSalaryOneEmpInfo();
@@ -9409,7 +9442,7 @@ function openSalaryAdjForEmp(empId) {
 
       return `<tr>
         <td style="font-family:monospace;font-size:12px;color:#64748b;">${e.employee_code || e.id}</td>
-        <td style="font-weight:600;">${e.name || ''}</td>
+        <td style="font-weight:600;">${e.name || ''}${EE(e)}</td>
         <td style="font-size:13px;color:#64748b;">${e.department_name || e.department || ''}</td>
         <td class="num" style="color:#1e40af;">฿${fmt(base)}</td>
         <td class="num" style="color:#0f172a;font-weight:600;">฿${fmt(current)}</td>
@@ -9433,7 +9466,7 @@ function openSalaryAdjForEmp(empId) {
     const q    = (document.getElementById('es-search').value || '').toLowerCase().trim();
     const dept = document.getElementById('es-dept').value;
     const filtered = _empSalaryData.filter(e => {
-      const matchQ = !q || (e.name || '').toLowerCase().includes(q)
+      const matchQ = !q || ((e.name || '') + EET(e)).toLowerCase().includes(q)
                         || String(e.employee_code || '').toLowerCase().includes(q)
                         || String(e.id).includes(q);
       const matchD = !dept || String(e.department_id) === String(dept);
@@ -9447,7 +9480,7 @@ function openSalaryAdjForEmp(empId) {
     if (!emp) return;
 
     document.getElementById('esm-emp-id').value    = empId;
-    document.getElementById('esm-emp-name').textContent = emp.name || '';
+    document.getElementById('esm-emp-name').textContent = (emp.name || '') + EET(emp);
     document.getElementById('esm-emp-dept').textContent  = emp.department_name || emp.department || '';
     document.getElementById('esm-base-salary').value    = parseFloat(emp.base_salary || 0) || '';
     document.getElementById('esm-current-salary').value = parseFloat(emp.salary || 0) || '';
@@ -9534,7 +9567,7 @@ function openSalaryAdjForEmp(empId) {
     const emp = _empSalaryData.find(e => e.id === empId);
     if (!emp) return;
 
-    document.getElementById('sh-emp-name').textContent = `${emp.name || ''}  (${emp.department_name || emp.department || ''})`;
+    document.getElementById('sh-emp-name').textContent = `${emp.name || ''}${EET(emp)}  (${emp.department_name || emp.department || ''})`;
     document.getElementById('sh-tbody').innerHTML = '<tr><td colspan="5" style="text-align:center;padding:16px;color:#94a3b8;">⏳ กำลังโหลด...</td></tr>';
     document.getElementById('sh-summary').innerHTML = '';
     document.getElementById('sh-empty').style.display = 'none';
