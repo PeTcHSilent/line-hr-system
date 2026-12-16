@@ -10,7 +10,7 @@
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Prompt', 'Segoe UI', sans-serif; background: #F4F6FA; color: #1a1a2e; font-size: 14px; min-height: 100vh; }
 
-  .header { background: #1357B0; padding: 16px 16px 18px; }
+  .header { background: #0F78D6; padding: 16px 16px 18px; }
   .header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
   .header-title { color: #fff; font-size: 16px; font-weight: 600; }
   .header-name  { color: rgba(255,255,255,0.75); font-size: 12px; }
@@ -54,7 +54,7 @@
   .dist-num  { font-size: 28px; font-weight: 700; line-height: 1; }
   .dist-unit { font-size: 12px; color: #9ca3af; margin-top: 2px; }
   .dist-safe   { color: #22c55e; }
-  .dist-warn   { color: #F47920; }
+  .dist-warn   { color: #FF731C; }
   .dist-danger { color: #ef4444; }
   .dist-idle   { color: #9ca3af; }
 
@@ -63,7 +63,7 @@
   .gps-reload { margin-top: 10px; background: #f4f6fa; border: 1px solid #e8ecf0; border-radius: 8px; padding: 6px 16px; font-size: 12px; cursor: pointer; }
 
   /* Outside warning */
-  .outside-warn { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; display: none; }
+  .outside-warn { background: #fff7ed; border: 1px solid #FFD9BF; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; display: none; }
   .outside-warn.show { display: block; }
   .outside-warn p { font-size: 12px; color: #92400e; line-height: 1.6; }
   .warn-btns { display: flex; gap: 8px; margin-top: 8px; }
@@ -73,8 +73,8 @@
   /* Action button */
   .btn-main { width: 100%; padding: 16px; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 14px; transition: transform 0.1s; }
   .btn-main:active { transform: scale(0.97); }
-  .btn-checkin  { background: linear-gradient(135deg, #1357B0, #1a6fd4); color: #fff; }
-  .btn-checkout { background: linear-gradient(135deg, #F47920, #f59332); color: #fff; }
+  .btn-checkin  { background: linear-gradient(135deg, #0F78D6, #1a6fd4); color: #fff; }
+  .btn-checkout { background: linear-gradient(135deg, #FF731C, #f59332); color: #fff; }
   .btn-done     { background: #e5e7eb; color: #9ca3af; cursor: not-allowed; }
   .btn-main svg { width: 22px; height: 22px; }
 
@@ -97,9 +97,10 @@
 
   /* Loading */
   .loading-overlay { position: fixed; inset: 0; background: rgba(255,255,255,0.85); display: flex; align-items: center; justify-content: center; z-index: 50; }
-  .spinner { width: 32px; height: 32px; border: 3px solid #e8ecf0; border-top-color: #1357B0; border-radius: 50%; animation: spin 0.7s linear infinite; }
+  .spinner { width: 32px; height: 32px; border: 3px solid #e8ecf0; border-top-color: #0F78D6; border-radius: 50%; animation: spin 0.7s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
+  <link rel="stylesheet" href="/assets/torkun-theme.css">
 </head>
 <body>
 

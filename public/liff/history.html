@@ -11,7 +11,7 @@
   body { font-family: 'Prompt', 'Segoe UI', sans-serif; background: #F4F6FA; color: #1a1a2e; font-size: 14px; -webkit-font-smoothing: antialiased; }
 
   /* Header */
-  .header { background: #1357B0; padding: 16px 16px 14px; position: sticky; top: 0; z-index: 10; }
+  .header { background: #0F78D6; padding: 16px 16px 14px; position: sticky; top: 0; z-index: 10; }
   .header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
   .header-title { color: #fff; font-size: 16px; font-weight: 600; }
   .header-name { color: rgba(255,255,255,0.8); font-size: 12px; margin-top: 1px; }
@@ -21,14 +21,14 @@
   .filter-bar { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
   .filter-bar::-webkit-scrollbar { display: none; }
   .filter-chip { white-space: nowrap; padding: 5px 12px; border-radius: 20px; border: 1.5px solid rgba(255,255,255,0.3); background: transparent; color: rgba(255,255,255,0.8); font-size: 12px; cursor: pointer; transition: all 0.15s; }
-  .filter-chip.active { background: #fff; color: #1357B0; border-color: #fff; font-weight: 600; }
+  .filter-chip.active { background: #fff; color: #0F78D6; border-color: #fff; font-weight: 600; }
 
   /* Summary cards */
   .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 14px 14px 0; }
   .sum-card { background: #fff; border-radius: 10px; padding: 10px 12px; text-align: center; border: 1px solid #e8ecf0; }
   .sum-card .num { font-size: 22px; font-weight: 700; line-height: 1.2; }
   .sum-card .lbl { font-size: 11px; color: #9ca3af; margin-top: 2px; }
-  .num-pending  { color: #F47920; }
+  .num-pending  { color: #FF731C; }
   .num-approved { color: #22c55e; }
   .num-rejected { color: #ef4444; }
 
@@ -43,10 +43,10 @@
   /* Leave card */
   .leave-card { background: #fff; border-radius: 12px; border: 1px solid #e8ecf0; overflow: hidden; }
   .leave-card-header { padding: 12px 14px 10px; border-bottom: 1px solid #f4f6f8; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-  .leave-type-pill { font-size: 13px; font-weight: 600; color: #1357B0; }
+  .leave-type-pill { font-size: 13px; font-weight: 600; color: #0F78D6; }
   .leave-req-num { font-size: 11px; color: #9ca3af; margin-top: 2px; }
   .status-badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
-  .status-pending  { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+  .status-pending  { background: #fff7ed; color: #c2410c; border: 1px solid #FFD9BF; }
   .status-approved { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
   .status-rejected { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
   .status-cancelled{ background: #f9fafb; color: #6b7280; border: 1px solid #e5e7eb; }
@@ -68,7 +68,7 @@
 
   /* Loading */
   .loading { text-align: center; padding: 40px; color: #9ca3af; }
-  .spinner { display: inline-block; width: 28px; height: 28px; border: 3px solid #e8ecf0; border-top-color: #1357B0; border-radius: 50%; animation: spin 0.7s linear infinite; margin-bottom: 10px; }
+  .spinner { display: inline-block; width: 28px; height: 28px; border: 3px solid #e8ecf0; border-top-color: #0F78D6; border-radius: 50%; animation: spin 0.7s linear infinite; margin-bottom: 10px; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
   /* Toast */
@@ -77,6 +77,7 @@
   #toast.success { background: #059669; }
   #toast.error   { background: #dc2626; }
 </style>
+  <link rel="stylesheet" href="/assets/torkun-theme.css">
 </head>
 <body>
 

@@ -8,7 +8,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: 'Segoe UI', sans-serif;
-      background: linear-gradient(135deg, #1357B0 0%, #0d3f82 100%);
+      background: linear-gradient(135deg, #0F78D6 0%, #0B5EA8 60%, #073F73 100%);
       min-height: 100vh;
       display: flex; align-items: center; justify-content: center;
     }
@@ -24,11 +24,11 @@
     }
     .logo-icon {
       width: 56px; height: 56px;
-      background: #1357B0; border-radius: 14px;
+      background: #0F78D6; border-radius: 14px;
       display: inline-flex; align-items: center; justify-content: center;
       font-size: 28px; margin-bottom: 12px;
     }
-    .logo h1 { font-size: 20px; color: #1357B0; font-weight: 700; }
+    .logo h1 { font-size: 20px; color: #0F78D6; font-weight: 700; }
     .logo p  { font-size: 13px; color: #888; margin-top: 2px; }
     .field { margin-bottom: 18px; }
     label { display: block; font-size: 13px; font-weight: 600; color: #444; margin-bottom: 6px; }
@@ -38,15 +38,15 @@
       font-size: 14px; transition: border-color .2s;
       outline: none;
     }
-    input:focus { border-color: #1357B0; }
+    input:focus { border-color: #0F78D6; }
     .btn-login {
       width: 100%; padding: 13px;
-      background: #1357B0; color: #fff;
+      background: #0F78D6; color: #fff;
       border: none; border-radius: 8px;
       font-size: 15px; font-weight: 600; cursor: pointer;
       transition: background .2s; margin-top: 4px;
     }
-    .btn-login:hover { background: #0d3f82; }
+    .btn-login:hover { background: #0B5EA8; }
     .btn-login:disabled { background: #aaa; cursor: not-allowed; }
     .error {
       background: #fff0f0; color: #c0392b;
@@ -56,11 +56,12 @@
     }
     .version { text-align: center; font-size: 11px; color: #bbb; margin-top: 20px; }
   </style>
+  <link rel="stylesheet" href="/assets/torkun-theme.css">
 </head>
 <body>
   <div class="card">
     <div class="logo">
-      <div class="logo-icon">👔</div>
+      <img src="/assets/logo.png" alt="ต่อกัน อินชัวรันส์ โบรคเกอร์" style="height:92px;margin-bottom:8px">
       <h1>ต่อกัน HR</h1>
       <p>ระบบจัดการ HR สำหรับผู้ดูแล</p>
     </div>

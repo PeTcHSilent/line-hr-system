@@ -16,7 +16,7 @@
 
     /* Header */
     .header {
-      background: linear-gradient(135deg, #1357B0 0%, #0d3f82 100%);
+      background: linear-gradient(135deg, #0F78D6 0%, #0B5EA8 100%);
       padding: 20px 20px 32px;
       color: white;
       position: relative;
@@ -90,7 +90,7 @@
     .balance-item:last-child:nth-child(odd) { border-radius: 0 0 0 12px; }
     .balance-item:last-child:nth-child(even) { border-radius: 0 0 12px 0; }
     .balance-label { font-size: 12px; color: #6B7280; margin-bottom: 6px; }
-    .balance-used { font-size: 22px; font-weight: 700; color: #1357B0; }
+    .balance-used { font-size: 22px; font-weight: 700; color: #0F78D6; }
     .balance-max  { font-size: 11px; color: #9CA3AF; }
     .balance-bar  {
       height: 4px; border-radius: 2px;
@@ -98,7 +98,7 @@
     }
     .balance-bar-fill {
       height: 100%; border-radius: 2px;
-      background: #1357B0; transition: width 0.6s ease;
+      background: #0F78D6; transition: width 0.6s ease;
     }
     .balance-bar-fill.warn { background: #F59E0B; }
     .balance-bar-fill.full { background: #EF4444; }
@@ -114,7 +114,7 @@
     .ot-stat + .ot-stat { border-left: 1px solid #F3F4F6; }
     .ot-stat .num { font-size: 20px; font-weight: 700; }
     .ot-stat .lbl { font-size: 10px; color: #9CA3AF; margin-top: 2px; }
-    .ot-stat .num.blue   { color: #1357B0; }
+    .ot-stat .num.blue   { color: #0F78D6; }
     .ot-stat .num.green  { color: #22c55e; }
     .ot-stat .num.yellow { color: #F59E0B; }
     .ot-stat .num.red    { color: #EF4444; }
@@ -127,7 +127,7 @@
     }
     .ot-item:last-child { border-bottom: none; }
     .ot-date-col { text-align: center; min-width: 44px; }
-    .ot-day  { font-size: 20px; font-weight: 700; color: #1357B0; line-height: 1; }
+    .ot-day  { font-size: 20px; font-weight: 700; color: #0F78D6; line-height: 1; }
     .ot-mon  { font-size: 10px; color: #9CA3AF; }
     .ot-info { flex: 1; }
     .ot-time { font-size: 13px; font-weight: 600; color: #374151; }
@@ -173,7 +173,7 @@
     .loading { text-align: center; padding: 48px 16px; }
     .loading-spinner {
       width: 36px; height: 36px; border: 3px solid #E5E7EB;
-      border-top-color: #1357B0; border-radius: 50%;
+      border-top-color: #0F78D6; border-radius: 50%;
       animation: spin 0.8s linear infinite; margin: 0 auto 12px;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -215,7 +215,7 @@
       color: #9CA3AF; padding: 3px 0;
     }
     .cal-wd:first-child { color: #EF4444; }
-    .cal-wd:last-child  { color: #3B82F6; }
+    .cal-wd:last-child  { color: #3B9BF0; }
 
     .cal-days {
       display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px;
@@ -232,12 +232,12 @@
     }
     .cal-day.other-month { color: #D1D5DB; }
     .cal-day.today {
-      background: #1357B0 !important; color: #fff !important;
+      background: #0F78D6 !important; color: #fff !important;
       font-weight: 700;
     }
     .cal-day.today .cal-dot { background: rgba(255,255,255,0.8) !important; }
     .cal-day.is-sun { color: #EF4444; }
-    .cal-day.is-sat { color: #3B82F6; }
+    .cal-day.is-sat { color: #3B9BF0; }
 
     /* event highlights */
     .cal-day.holiday          { background: #FEE2E2; color: #991B1B !important; }
@@ -298,6 +298,7 @@
       width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 4px;
     }
   </style>
+  <link rel="stylesheet" href="/assets/torkun-theme.css">
 </head>
 <body>
 
@@ -749,7 +750,7 @@ function showError(html) {
       <div style="font-size:40px;margin-bottom:12px;">😕</div>
       <div style="color:#374151;font-size:15px;font-weight:600;margin-bottom:8px;">ไม่สามารถโหลดข้อมูลได้</div>
       <div style="color:#9CA3AF;font-size:13px;">${html}</div>
-      <button onclick="location.reload()" style="margin-top:16px;padding:10px 24px;background:#1357B0;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer;">ลองใหม่</button>
+      <button onclick="location.reload()" style="margin-top:16px;padding:10px 24px;background:#0F78D6;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer;">ลองใหม่</button>
     </div>
   `;
 }

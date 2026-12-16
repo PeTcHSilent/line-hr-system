@@ -9,46 +9,47 @@
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     body{font-family:'Noto Sans Thai',sans-serif;background:#f0f4f8;min-height:100vh;padding-bottom:40px}
-    .header{background:linear-gradient(135deg,#1357B0,#0f4a96);color:#fff;padding:20px 16px 16px;text-align:center}
+    .header{background:linear-gradient(135deg,#0F78D6,#0B5EA8);color:#fff;padding:20px 16px 16px;text-align:center}
     .header h1{font-size:18px;font-weight:700}
     .header p{font-size:12px;opacity:.8;margin-top:4px}
     .tabs{display:flex;background:#fff;border-bottom:2px solid #e5e7eb}
     .tab{flex:1;padding:12px 8px;text-align:center;font-size:13px;color:#6b7280;cursor:pointer;transition:.2s}
-    .tab.active{color:#1357B0;border-bottom:2px solid #1357B0;font-weight:600;margin-bottom:-2px}
+    .tab.active{color:#0F78D6;border-bottom:2px solid #0F78D6;font-weight:600;margin-bottom:-2px}
     .page{display:none;padding:16px}
     .page.active{display:block}
     .card{background:#fff;border-radius:12px;padding:16px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
     label{font-size:13px;color:#374151;font-weight:600;display:block;margin-bottom:6px}
     input,select,textarea{width:100%;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;font-family:inherit;outline:none;transition:.2s}
-    input:focus,select:focus,textarea:focus{border-color:#1357B0;box-shadow:0 0 0 3px rgba(19,87,176,.1)}
+    input:focus,select:focus,textarea:focus{border-color:#0F78D6;box-shadow:0 0 0 3px rgba(19,87,176,.1)}
     textarea{resize:vertical;min-height:80px}
     .form-group{margin-bottom:14px}
     .btn{width:100%;padding:13px;border:none;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;transition:.2s;font-family:inherit}
-    .btn-primary{background:#1357B0;color:#fff}
-    .btn-primary:hover{background:#0f4a96}
+    .btn-primary{background:#0F78D6;color:#fff}
+    .btn-primary:hover{background:#0B5EA8}
     .btn-primary:disabled{background:#9ca3af;cursor:not-allowed}
     .category-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
     .cat-btn{padding:10px 6px;border:2px solid #e5e7eb;border-radius:10px;background:#fff;cursor:pointer;text-align:center;transition:.2s}
-    .cat-btn.selected{border-color:#1357B0;background:#eff6ff}
+    .cat-btn.selected{border-color:#0F78D6;background:#EAF3FC}
     .cat-btn .icon{font-size:22px;display:block}
     .cat-btn .label{font-size:11px;color:#374151;margin-top:4px}
     .badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600}
     .badge-pending{background:#fef3c7;color:#92400e}
     .badge-approved{background:#d1fae5;color:#065f46}
     .badge-rejected{background:#fee2e2;color:#991b1b}
-    .badge-paid{background:#dbeafe;color:#1e40af}
+    .badge-paid{background:#D7EAFA;color:#073F73}
     .claim-card{background:#fff;border-radius:10px;padding:14px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
-    .claim-amount{font-size:18px;font-weight:700;color:#1357B0}
+    .claim-amount{font-size:18px;font-weight:700;color:#0F78D6}
     .claim-desc{font-size:13px;color:#4b5563;margin:4px 0}
     .claim-meta{font-size:11px;color:#9ca3af;margin-top:6px;display:flex;justify-content:space-between;align-items:center}
     .empty{text-align:center;padding:40px 16px;color:#9ca3af}
     .empty .icon{font-size:48px;margin-bottom:12px}
     .toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:999;opacity:0;transition:opacity .3s}
     .toast.show{opacity:1}
-    .total-box{background:linear-gradient(135deg,#1357B0,#0f4a96);color:#fff;border-radius:12px;padding:16px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center}
+    .total-box{background:linear-gradient(135deg,#0F78D6,#0B5EA8);color:#fff;border-radius:12px;padding:16px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center}
     .total-box .label{font-size:12px;opacity:.8}
     .total-box .value{font-size:22px;font-weight:700}
   </style>
+  <link rel="stylesheet" href="/assets/torkun-theme.css">
 </head>
 <body>
 

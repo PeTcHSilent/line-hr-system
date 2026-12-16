@@ -43,6 +43,19 @@
   .m.mine .bubble { background:#06c755; color:#fff; border-color:#06c755; }
   .m.announce .bubble { background:#fffaf0; border-color:#fcd9a0; color:#1a1a2e; }
   .bubble a { color:inherit; }
+  /* ── แท็ก @ ── */
+  .mtag { color:#0F78D6; font-weight:700; background:#EAF3FC; border-radius:6px; padding:0 3px; }
+  .m.mine .mtag { color:#fff; background:rgba(255,255,255,.22); }
+  .mtag.me { background:#fde68a; color:#92400e; }
+  .m.tagme .bubble { box-shadow:0 0 0 2px #fbbf24; }
+  .tagnote { font-size:11px; color:#b45309; margin:0 4px 2px; font-weight:600; }
+  .compose { position:relative; }
+  .mpop { position:absolute; left:10px; right:10px; bottom:100%; margin-bottom:4px; background:#fff; border:1px solid #e2e8f0; border-radius:12px; box-shadow:0 8px 24px rgba(15,23,42,.15); max-height:240px; overflow-y:auto; display:none; z-index:20; }
+  .mpop.show { display:block; }
+  .mpop .opt2 { display:flex; align-items:center; gap:8px; padding:7px 10px; cursor:pointer; font-size:13px; }
+  .mpop .opt2.sel, .mpop .opt2:hover { background:#f0fdf4; }
+  .mpop .opt2 small { color:#94a3b8; margin-left:auto; font-size:11px; }
+  .badge.at { background:#f59e0b; }
   .bubble img { max-width:240px; max-height:260px; border-radius:10px; display:block; cursor:zoom-in; margin-top:2px; }
   .file { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:10px; background:rgba(0,0,0,.05); cursor:pointer; margin-top:2px; text-decoration:none; }
   .m.mine .file { background:rgba(255,255,255,.2); }
@@ -50,7 +63,7 @@
   .foot { display:flex; gap:8px; font-size:11px; color:#a0aab8; margin:2px 4px 0; align-items:center; }
   .foot button { border:none; background:none; color:#94a3b8; cursor:pointer; font-family:inherit; font-size:11px; padding:0; }
   .foot button:hover { color:#ef4444; }
-  .foot .rd { color:#2563eb; }
+  .foot .rd { color:#0F78D6; }
   /* ── ช่องพิมพ์ ── */
   .compose { background:#fff; border-top:1px solid #e8ecf0; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); }
   .compose .row { display:flex; gap:8px; align-items:flex-end; }
@@ -100,6 +113,7 @@
     .chat-head .back { display:block; }
   }
 </style>
+  <link rel="stylesheet" href="/assets/torkun-theme.css">
 </head>
 <body>
 <div class="app" id="app">
@@ -199,7 +213,7 @@ async function loadRooms() {
       <div class="ic ${r.kind}">${roomIcon(r.kind)}</div>
       <div class="meta"><div class="nm">${esc(shortName(r))}</div>
         <div class="last">${r.last_text ? esc((r.last_sender ? r.last_sender + ': ' : '') + r.last_text) : 'ยังไม่มีข้อความ'}</div></div>
-      <div class="side"><div class="t">${fmtT(r.last_at)}</div>${r.unread ? `<div class="badge">${r.unread > 99 ? '99+' : r.unread}</div>` : ''}</div>
+      <div class="side"><div class="t">${fmtT(r.last_at)}</div>${r.mention_unread ? `<div class="badge at" title="มีคนแท็กถึงคุณ">@ ${r.mention_unread}</div>` : ''}${r.unread ? `<div class="badge">${r.unread > 99 ? '99+' : r.unread}</div>` : ''}</div>
     </div>`;
   }
   $('room-list').innerHTML = html || '<div class="center-msg">ยังไม่มีห้อง</div>';
@@ -210,7 +224,7 @@ async function loadRooms() {
 // ─── ห้องแชท ──────────────────────────────────────────────────────────
 async function openRoom(id) {
   const r = ROOMS.find(x => x.id === id); if (!r) return;
-  CUR = r; LAST_ID = 0; FIRST_ID = null; pendingFile = null;
+  CUR = r; LAST_ID = 0; FIRST_ID = null; pendingFile = null; ROOM_MEM = null; TAGGED.clear();
   $('app').classList.add('in-room');
   const isAnn = r.kind === 'announce';
   $('chat').innerHTML = `
@@ -224,11 +238,12 @@ async function openRoom(id) {
     <div class="msgs" id="msgs"><div class="more" id="more"></div></div>
     ${r.can_post ? `
     <div class="compose">
+      <div class="mpop" id="mpop"></div>
       <div id="pending"></div>
       ${isAnn && LINE_ON ? `<label class="opt"><input type="checkbox" id="notify-line"> แจ้งเตือนทาง LINE ทุกคน</label>` : ''}
       <div class="row">
         <button class="ibtn attach" title="แนบรูป/ไฟล์ (ไม่เกิน ${MAX_MB}MB)" onclick="$('file').click()">📎</button>
-        <textarea id="txt" rows="1" placeholder="พิมพ์ข้อความ..." oninput="autoGrow(this)" onkeydown="onKey(event)"></textarea>
+        <textarea id="txt" rows="1" placeholder="พิมพ์ข้อความ... (พิมพ์ @ เพื่อแท็ก)" oninput="autoGrow(this); mentionInput()" onkeydown="onKey(event)" onblur="setTimeout(closeMention, 150)"></textarea>
         <button class="ibtn send" id="send-btn" onclick="send()">➤</button>
       </div>
       <input type="file" id="file" style="display:none" onchange="pickFile(this.files[0]); this.value='';">
@@ -253,7 +268,7 @@ function msgHtml(m) {
   let content;
   if (m.deleted) content = `<span class="deleted">ข้อความถูกลบ</span>`;
   else {
-    content = m.body ? linkify(esc(m.body)) : '';
+    content = m.body ? highlightTags(linkify(esc(m.body)), m) : '';
     if (m.attachment_id) {
       if (/^image\//.test(m.file_mime || ''))
         content += `<img data-att="${m.attachment_id}" alt="${esc(m.file_name)}" onclick="zoomImg(this)">`;
@@ -261,8 +276,10 @@ function msgHtml(m) {
     }
   }
   const t = new Date(m.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-  return `<div class="m ${m.mine ? 'mine' : ''} ${isAnn ? 'announce' : ''}" data-id="${m.id}">
+  const tagMe = m.mentions_me && !m.mine && !m.deleted;
+  return `<div class="m ${m.mine ? 'mine' : ''} ${isAnn ? 'announce' : ''} ${tagMe ? 'tagme' : ''}" data-id="${m.id}">
     ${m.mine && !isAnn ? '' : `<div class="who">${esc(m.sender_name)}</div>`}
+    ${tagMe ? `<div class="tagnote">🔔 แท็กถึงคุณ</div>` : ''}
     <div class="bubble">${content}</div>
     <div class="foot">${t}
       ${isAnn && ME.can_announce && !m.deleted ? `<button class="rd" onclick="showReaders(${m.id})">👁 ใครอ่านแล้ว</button>` : ''}
@@ -297,7 +314,10 @@ async function loadMessages(initial, older = false) {
     $('more').innerHTML = list.length >= 40 ? `<button onclick="loadOlder()">ดูข้อความก่อนหน้า</button>` : '';
   } else if (list.length) {
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    list.filter(m => !box.querySelector(`[data-id="${m.id}"]`)).forEach(m => box.insertAdjacentHTML('beforeend', render([m])));
+    const fresh = list.filter(m => !box.querySelector(`[data-id="${m.id}"]`));
+    fresh.forEach(m => box.insertAdjacentHTML('beforeend', render([m])));
+    const tag = fresh.find(m => m.mentions_me && !m.mine);
+    if (tag) toast(`🔔 ${tag.sender_name} แท็กถึงคุณ`, 4000);
     if (atBottom) box.scrollTop = box.scrollHeight;
   }
   for (const m of list) if (m.id > LAST_ID) LAST_ID = m.id;
@@ -341,6 +361,11 @@ async function openFile(id, name) {
 // ─── ส่งข้อความ ─────────────────────────────────────────────────────────
 function autoGrow(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 120) + 'px'; }
 function onKey(e) {
+  if (MP.open) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); MP.sel = (MP.sel + (e.key === 'ArrowDown' ? 1 : -1) + MP.list.length) % MP.list.length; drawMention(); return; }
+    if ((e.key === 'Enter' || e.key === 'Tab') && !e.isComposing) { e.preventDefault(); pickMention(MP.sel); return; }
+    if (e.key === 'Escape') { closeMention(); return; }
+  }
   // คอมพิวเตอร์: Enter ส่ง / Shift+Enter ขึ้นบรรทัด — มือถือ: Enter ขึ้นบรรทัด (กดปุ่มส่งเอง)
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); }
 }
@@ -359,7 +384,7 @@ async function send() {
   if (!body && !pendingFile) return;
   sending = true; $('send-btn').disabled = true;
   try {
-    const payload = { body };
+    const payload = { body, ...collectMentions(body) };
     if (pendingFile) payload.file = { name: pendingFile.name, mime: pendingFile.type || 'application/octet-stream', data: await readB64(pendingFile) };
     const nl = $('notify-line');
     if (nl && nl.checked) {
@@ -367,7 +392,7 @@ async function send() {
       payload.notify_line = true;
     }
     const j = await api(`/rooms/${CUR.id}/messages`, { method: 'POST', body: JSON.stringify(payload) });
-    txt.value = ''; autoGrow(txt); pendingFile = null; $('pending').innerHTML = '';
+    txt.value = ''; autoGrow(txt); pendingFile = null; $('pending').innerHTML = ''; TAGGED.clear(); closeMention();
     if (nl) nl.checked = false;
     if (j.notified) toast(`แจ้งเตือนทาง LINE แล้ว ${j.notified.sent} คน` + (j.notified.failed ? ` (ไม่สำเร็จ ${j.notified.failed})` : ''));
     await loadMessages(false);
@@ -393,6 +418,59 @@ async function showReaders(id) {
       <div class="grp" style="color:#16a34a">อ่านแล้ว (${j.read.length})</div>${j.read.map(row).join('') || '<div class="pp">—</div>'}`;
     $('rd-ov').classList.add('show');
   } catch (e) { toast(e.message); }
+}
+
+// ─── แท็กพนักงาน @ชื่อ / @ทุกคน ─────────────────────────────────────────
+const TAGGED = new Map();                 // ชื่อที่เลือกจากรายการ → id (ใช้ส่งให้เซิร์ฟเวอร์)
+const MP = { open: false, list: [], sel: 0, start: 0 };
+function mentionInput() {
+  const ta = $('txt'); if (!ta) return;
+  const pos = ta.selectionStart, before = ta.value.slice(0, pos);
+  const at = before.lastIndexOf('@');
+  // @ ต้องอยู่ต้นข้อความหรือหลังช่องว่าง และไม่ข้ามบรรทัด / ไม่ยาวเกินชื่อคน
+  if (at < 0 || (at > 0 && !/\s/.test(before[at - 1]))) return closeMention();
+  const q = before.slice(at + 1);
+  if (/\n/.test(q) || q.length > 30) return closeMention();
+  const members = (ROOM_MEM?.members || []).filter(p => !p.me);
+  const ql = q.trim().toLowerCase();
+  const list = members.filter(p => !ql || p.name.toLowerCase().includes(ql) || String(p.code || '').toLowerCase().includes(ql)).slice(0, 8);
+  if (!ql || 'ทุกคน'.includes(ql) || 'all'.startsWith(ql)) list.unshift({ id: 'all', name: 'ทุกคน', all: true });
+  if (!list.length) return closeMention();
+  MP.open = true; MP.list = list; MP.sel = 0; MP.start = at;
+  drawMention();
+}
+function drawMention() {
+  $('mpop').innerHTML = MP.list.map((p, i) => `<div class="opt2 ${i === MP.sel ? 'sel' : ''}" onmousedown="event.preventDefault();pickMention(${i})">
+    ${p.all ? '📣' : `<div class="av" style="width:26px;height:26px;font-size:12px">${esc(initials(p.name))}<span class="dot ${p.online ? 'on' : ''}"></span></div>`}
+    <span>${p.all ? '<b>@ทุกคน</b> — แจ้งทุกคนในห้อง' : esc(p.name)}</span>
+    ${p.all ? '' : `<small>${esc(p.department || p.code || '')}</small>`}</div>`).join('');
+  $('mpop').classList.add('show');
+}
+function closeMention() { MP.open = false; const el = $('mpop'); if (el) el.classList.remove('show'); }
+function pickMention(i) {
+  const p = MP.list[i], ta = $('txt'); if (!p || !ta) return;
+  const pos = ta.selectionStart;
+  const ins = '@' + p.name + ' ';
+  ta.value = ta.value.slice(0, MP.start) + ins + ta.value.slice(pos);
+  const c = MP.start + ins.length; ta.setSelectionRange(c, c); ta.focus();
+  if (!p.all) TAGGED.set(p.name, p.id);
+  closeMention(); autoGrow(ta);
+}
+/** เฉพาะชื่อที่ยังอยู่ในข้อความตอนกดส่ง (ลบทิ้งแล้ว = ไม่แท็ก) */
+function collectMentions(text) {
+  const ids = [...TAGGED].filter(([n]) => text.includes('@' + n)).map(([, id]) => id);
+  return { mentions: ids, mention_all: /@ทุกคน/.test(text) };
+}
+/** ไฮไลต์ @ชื่อ ในข้อความ (ทำบน HTML ที่ escape แล้ว) */
+function highlightTags(html, m) {
+  const meName = ME?.name || '';
+  const names = (m.mentions || []).map(x => x.name).sort((a, b) => b.length - a.length);
+  for (const n of names) {
+    const en = esc('@' + n);
+    html = html.split(en).join(`<span class="mtag ${n === meName ? 'me' : ''}">${en}</span>`);
+  }
+  if (m.mention_all) html = html.split('@ทุกคน').join(`<span class="mtag ${m.mine ? '' : 'me'}">@ทุกคน</span>`);
+  return html;
 }
 
 // ─── พนักงาน ทั้งหมด / ออนไลน์ / ออฟไลน์ ────────────────────────────────

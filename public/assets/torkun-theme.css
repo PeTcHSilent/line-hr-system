@@ -1,0 +1,30 @@
+/* ─────────────────────────────────────────────────────────────
+ * ธีมบริษัท ต่อกัน อินชัวรันส์ โบรคเกอร์ (CI)
+ *   ฟ้า #0F78D6 (สีหลัก) · ส้ม #FF731C (ปุ่มสำคัญ/แจ้งเตือน) · เทา #91A3B0
+ *   ฟอนต์ Sarabun (เก็บในเครื่อง ไม่ต้องโหลดจากภายนอก)
+ * ใส่ <link rel="stylesheet" href="/assets/torkun-theme.css"> ไว้ท้าย <head> ของทุกหน้า
+ * ───────────────────────────────────────────────────────────── */
+@font-face { font-family: 'Sarabun'; font-weight: 400; font-display: swap; src: url('/assets/fonts/Sarabun-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Sarabun'; font-weight: 500; font-display: swap; src: url('/assets/fonts/Sarabun-Medium.ttf') format('truetype'); }
+@font-face { font-family: 'Sarabun'; font-weight: 600; font-display: swap; src: url('/assets/fonts/Sarabun-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'Sarabun'; font-weight: 700; font-display: swap; src: url('/assets/fonts/Sarabun-Bold.ttf') format('truetype'); }
+
+:root {
+  --tk-blue: #0F78D6; --tk-blue-d: #0B5EA8; --tk-blue-dd: #073F73;
+  --tk-blue-50: #EAF3FC; --tk-blue-100: #D7EAFA;
+  --tk-orange: #FF731C; --tk-orange-d: #E8610F; --tk-orange-50: #FFF1E7; --tk-orange-100: #FFD9BF;
+  --tk-gray: #91A3B0; --tk-ink: #13263A;
+}
+
+body, button, input, select, textarea, table { font-family: 'Sarabun', 'Helvetica Neue', Arial, sans-serif !important; }
+code, pre, kbd { font-family: ui-monospace, Consolas, monospace !important; }
+
+::selection { background: var(--tk-blue-100); }
+input:focus, select:focus, textarea:focus { outline-color: var(--tk-blue); }
+a { color: var(--tk-blue); }
+
+/* แถบเลื่อนบาง ๆ โทนเดียวกับแบรนด์ */
+* { scrollbar-width: thin; scrollbar-color: #C6D6E6 transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #C6D6E6; border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }

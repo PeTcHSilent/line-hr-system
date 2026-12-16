@@ -12,7 +12,7 @@ body { font-family:'Sarabun',system-ui,sans-serif; background:#f1f5f9; min-heigh
 
 /* Header */
 .header {
-  background:linear-gradient(135deg,#1357B0 0%,#0e4490 100%);
+  background:linear-gradient(135deg,#0F78D6 0%,#0e4490 100%);
   padding:20px 16px 28px;
   color:#fff;
   position:relative;
@@ -30,7 +30,7 @@ body { font-family:'Sarabun',system-ui,sans-serif; background:#f1f5f9; min-heigh
   width:32px; height:32px; border:none; border-radius:8px;
   background:#f1f5f9; cursor:pointer; font-size:16px; color:#374151;
 }
-.month-nav button:active { background:#dbeafe; color:#1357B0; }
+.month-nav button:active { background:#D7EAFA; color:#0F78D6; }
 .month-nav .period-label { font-size:14px; font-weight:600; color:#111827; }
 
 /* Payslip card */
@@ -58,12 +58,12 @@ body { font-family:'Sarabun',system-ui,sans-serif; background:#f1f5f9; min-heigh
 .row-label small { font-size:11px; color:#9ca3af; display:block; }
 .row-value { font-size:13px; font-weight:600; color:#111827; }
 .row-value.deduct { color:#dc2626; }
-.row-value.total  { color:#1357B0; font-size:15px; }
+.row-value.total  { color:#0F78D6; font-size:15px; }
 
 /* Net income */
 .net-card {
   margin:0 12px 12px;
-  background:linear-gradient(135deg,#1357B0,#0e4490);
+  background:linear-gradient(135deg,#0F78D6,#0e4490);
   border-radius:14px; padding:20px;
   display:flex; justify-content:space-between; align-items:center;
   color:#fff;
@@ -92,7 +92,7 @@ body { font-family:'Sarabun',system-ui,sans-serif; background:#f1f5f9; min-heigh
 .loading { text-align:center; padding:60px 20px; color:#9ca3af; }
 .spinner {
   width:36px; height:36px; border:3px solid #e8ecf0;
-  border-top-color:#1357B0; border-radius:50%;
+  border-top-color:#0F78D6; border-radius:50%;
   animation:spin .8s linear infinite; margin:0 auto 12px;
 }
 @keyframes spin { to { transform:rotate(360deg); } }
@@ -102,6 +102,7 @@ body { font-family:'Sarabun',system-ui,sans-serif; background:#f1f5f9; min-heigh
 
 .footer { text-align:center; padding:16px; font-size:11px; color:#9ca3af; }
 </style>
+  <link rel="stylesheet" href="/assets/torkun-theme.css">
 </head>
 <body>
 
@@ -178,7 +179,7 @@ function renderPayslip(d) {
 
   const statusMap = {
     draft:     { bg:'#f3f4f6', c:'#374151', icon:'📝', t:'Draft' },
-    confirmed: { bg:'#dbeafe', c:'#1357B0', icon:'✅', t:'Confirmed' },
+    confirmed: { bg:'#D7EAFA', c:'#0F78D6', icon:'✅', t:'Confirmed' },
     paid:      { bg:'#dcfce7', c:'#166534', icon:'💸', t:'Paid' },
   };
   const st = statusMap[d.status] || statusMap.draft;
@@ -308,7 +309,7 @@ function renderPayslip(d) {
     <!-- Attendance warnings -->
     ${(d.late_days > 0 || d.absent_days > 0) ? `
     <div class="att-row">
-      ${d.late_days > 0 ? `<div class="att-chip" style="background:#fff7ed;color:#F47920;">
+      ${d.late_days > 0 ? `<div class="att-chip" style="background:#fff7ed;color:#FF731C;">
         <div class="att-num">${d.late_days}</div>
         <div class="att-lbl">วันมาสาย</div>
       </div>` : ''}

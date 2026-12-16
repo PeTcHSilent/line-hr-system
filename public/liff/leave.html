@@ -10,7 +10,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: 'Sarabun', 'Helvetica Neue', Arial, sans-serif; background: #F3F4F6; min-height: 100vh; }
 
-    .header { background: #1357B0; padding: 16px 20px; color: white; display: flex; align-items: center; gap: 12px; }
+    .header { background: #0F78D6; padding: 16px 20px; color: white; display: flex; align-items: center; gap: 12px; }
     .header-icon { font-size: 24px; }
     .header h1 { font-size: 18px; font-weight: 700; }
     .header p { font-size: 12px; opacity: 0.75; margin-top: 2px; }
@@ -30,8 +30,8 @@
     .leave-type-btn .icon { font-size: 22px; }
     .leave-type-btn .label { font-size: 12px; color: #374151; font-weight: 500; }
     .leave-type-btn .quota { font-size: 10px; color: #9CA3AF; }
-    .leave-type-btn.active { border-color: #1357B0; background: #EFF6FF; }
-    .leave-type-btn.active .label { color: #1357B0; }
+    .leave-type-btn.active { border-color: #0F78D6; background: #EAF3FC; }
+    .leave-type-btn.active .label { color: #0F78D6; }
     .leave-type-btn.hidden { display: none; }
     .leave-type-btn .quota { font-size: 10px; color: #9CA3AF; }
     .leave-type-btn .quota.used-up { color: #EF4444; font-weight: 600; }
@@ -45,12 +45,12 @@
       font-size: 14px; font-family: inherit; color: #111827; outline: none;
       transition: border-color 0.15s; width: 100%;
     }
-    .field input:focus, .field select:focus, .field textarea:focus { border-color: #1357B0; }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: #0F78D6; }
     .field textarea { resize: none; min-height: 80px; }
 
     .days-badge {
-      background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px;
-      padding: 10px 14px; font-size: 14px; color: #1357B0; font-weight: 600;
+      background: #EAF3FC; border: 1px solid #C4DEF6; border-radius: 8px;
+      padding: 10px 14px; font-size: 14px; color: #0F78D6; font-weight: 600;
       text-align: center; display: none;
     }
     .days-badge.show { display: block; }
@@ -59,7 +59,7 @@
       border: 2px dashed #D1D5DB; border-radius: 10px; padding: 20px;
       text-align: center; cursor: pointer; color: #9CA3AF; font-size: 13px; transition: all 0.15s;
     }
-    .upload-area:hover { border-color: #1357B0; color: #1357B0; }
+    .upload-area:hover { border-color: #0F78D6; color: #0F78D6; }
     .upload-area .upload-icon { font-size: 28px; margin-bottom: 6px; }
     .upload-preview {
       display: none; align-items: center; gap: 8px;
@@ -70,7 +70,7 @@
     #fileInput { display: none; }
 
     .submit-btn {
-      background: #F47920; color: white; border: none; border-radius: 12px;
+      background: #FF731C; color: white; border: none; border-radius: 12px;
       padding: 16px; font-size: 16px; font-weight: 700; font-family: inherit;
       cursor: pointer; width: 100%; transition: background 0.15s;
       display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -94,10 +94,11 @@
     .loading.show { display: flex; }
     .spinner {
       width: 40px; height: 40px; border: 4px solid #E5E7EB;
-      border-top-color: #1357B0; border-radius: 50%; animation: spin 0.8s linear infinite;
+      border-top-color: #0F78D6; border-radius: 50%; animation: spin 0.8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
   </style>
+  <link rel="stylesheet" href="/assets/torkun-theme.css">
 </head>
 <body>
 
@@ -367,7 +368,7 @@ function toggleHalfDay() {
   const periodRow = document.getElementById('halfDayPeriodRow');
   const endField  = document.getElementById('endDateField');
 
-  track.style.background = isHalf ? '#F47920' : '#d1d5db';
+  track.style.background = isHalf ? '#FF731C' : '#d1d5db';
   thumb.style.transform  = isHalf ? 'translateX(20px)' : 'translateX(0)';
   periodRow.style.display = isHalf ? 'block' : 'none';
   endField.style.display  = isHalf ? 'none'  : '';
@@ -389,7 +390,7 @@ function selectPeriod(period) {
   const btnM = document.getElementById('btnMorning');
   const btnA = document.getElementById('btnAfternoon');
   if (!btnM || !btnA) return;
-  const activeStyle = 'border-color:#F47920;background:#fff7ed;color:#F47920;';
+  const activeStyle = 'border-color:#FF731C;background:#fff7ed;color:#FF731C;';
   const baseStyle   = 'border-color:#d1d5db;background:#fff;color:#374151;';
   btnM.style.cssText += period === 'morning'   ? activeStyle : baseStyle;
   btnA.style.cssText += period === 'afternoon' ? activeStyle : baseStyle;
@@ -510,16 +511,16 @@ function showSuccessScreen(data) {
   document.querySelector('.form-body').innerHTML = `
     <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60vh;gap:16px;padding:32px;">
       <div style="font-size:64px;">✅</div>
-      <div style="font-size:20px;font-weight:700;color:#1357B0;">ส่งคำขอสำเร็จ!</div>
+      <div style="font-size:20px;font-weight:700;color:#0F78D6;">ส่งคำขอสำเร็จ!</div>
       <div style="font-size:14px;color:#6B7280;text-align:center;line-height:1.6;">
         คำขอลางานของคุณถูกส่งถึงหัวหน้าแล้ว<br>รอการอนุมัติผ่าน LINE นะครับ
       </div>
       ${quotaBox}
-      <div style="background:#EFF6FF;border-radius:12px;padding:16px 24px;text-align:center;">
+      <div style="background:#EAF3FC;border-radius:12px;padding:16px 24px;text-align:center;">
         <div style="font-size:13px;color:#6B7280;">หมายเลขคำขอ</div>
-        <div style="font-size:24px;font-weight:700;color:#1357B0;">#${data.id || '-'}</div>
+        <div style="font-size:24px;font-weight:700;color:#0F78D6;">#${data.id || '-'}</div>
       </div>
-      <button onclick="liff.closeWindow()" style="background:#1357B0;color:white;border:none;border-radius:12px;padding:14px 32px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;">
+      <button onclick="liff.closeWindow()" style="background:#0F78D6;color:white;border:none;border-radius:12px;padding:14px 32px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;">
         ปิดหน้าต่าง
       </button>
     </div>`;
