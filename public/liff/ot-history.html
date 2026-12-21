@@ -143,6 +143,9 @@
     gap: 6px;
     z-index: 10;
   }
+  .ot-att { font-size: 11.5px; margin-top: 6px; color: #6b7280; }
+  .ot-att .w { color: #dc2626; font-weight: 600; }
+  .ot-att .g { color: #16a34a; font-weight: 600; }
 </style>
   <link rel="stylesheet" href="/assets/torkun-theme.css">
 </head>
@@ -218,6 +221,15 @@
 </button>
 
 <script>
+// เวลาเข้า-ออกงานจริงของวันที่ทำ OT (จาก /api/ot/mine)
+function otAttLine(r) {
+  if (!r.att_check_in && !r.att_check_out) return 'เข้า-ออกงานจริง: ไม่มีบันทึก';
+  if (!r.att_check_out) return `เข้างาน ${r.att_check_in} · ยังไม่ได้เช็คเอาท์`;
+  const short = Number(r.ot_short_minutes || 0);
+  return `เข้า ${r.att_check_in || '—'} · ออกงานจริง <b>${r.att_check_out}</b> ` +
+    (short > 0 ? `<span class="w">· ออกก่อนเวลา OT ${short} นาที</span>` : '<span class="g">· ครบ ✓</span>');
+}
+
 // TODO: สร้าง LIFF App แยกสำหรับ /liff/ot-history ใน LINE Developers Console
 // แล้วใส่ ID ใน LIFF_ID_OT_HISTORY ด้านล่าง
 const LIFF_ID_OT_HISTORY = ''; // ← ใส่ ID ที่ลงทะเบียน endpoint /liff/ot-history
@@ -361,6 +373,7 @@ function renderList(records) {
         <div class="ot-detail-item">⏱ <span>รวม</span> ${hours} ชม.</div>
       </div>
       ${r.reason ? `<div class="ot-reason">📝 ${r.reason}</div>` : ''}
+      <div class="ot-att">${otAttLine(r)}</div>
     </div>`;
   }).join('');
 }

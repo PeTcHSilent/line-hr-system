@@ -1,5 +1,16 @@
 const db = require('../db');
 
+// ── เวลาเข้า-ออกงานจริงของวันที่ขอ OT (ใช้สูตรเดียวกับ attendanceVsOT ด้านล่าง) ──
+//   ต้องต่อท้าย query ที่มี ot_records alias "o"
+//   ot_short_minutes = OT สิ้นสุดหลังเวลาออกงานจริงกี่นาที (0 = อยู่ครบ, NULL = ยังไม่เช็คเอาท์)
+const ATT_COLS =
+  ', to_char((att.check_in  AT TIME ZONE \'UTC\') AT TIME ZONE \'Asia/Bangkok\', \'HH24:MI\') AS att_check_in' +
+  ', to_char((att.check_out AT TIME ZONE \'UTC\') AT TIME ZONE \'Asia/Bangkok\', \'HH24:MI\') AS att_check_out' +
+  ', CASE WHEN att.check_out IS NULL THEN NULL ELSE GREATEST(0, CEIL(EXTRACT(EPOCH FROM (' +
+  '     (o.ot_date + o.end_time + CASE WHEN o.end_time <= o.start_time THEN INTERVAL \'1 day\' ELSE INTERVAL \'0\' END)' +
+  '     - ((att.check_out AT TIME ZONE \'UTC\') AT TIME ZONE \'Asia/Bangkok\'))) / 60))::int END AS ot_short_minutes';
+const ATT_JOIN = ' LEFT JOIN attendance att ON att.employee_id = o.employee_id AND att.work_date = o.ot_date';
+
 async function getAllOT({ year, month, departmentId, status, employeeId, branchId } = {}) {
   const conditions = ['1=1'];
   const values = [];
@@ -15,9 +26,9 @@ async function getAllOT({ year, month, departmentId, status, employeeId, branchI
     '  e.name    AS employee_name,' +
     '  e.employee_code,' +
     '  d.name    AS department_name,' +
-    '  a.name    AS approved_by_name' +
+    '  a.name    AS approved_by_name, e.nickname AS employee_nickname' + ATT_COLS +
     ' FROM ot_records o' +
-    ' JOIN employees e ON e.id = o.employee_id' +
+    ' JOIN employees e ON e.id = o.employee_id' + ATT_JOIN +
     ' LEFT JOIN departments d ON d.id = e.department_id' +
     ' LEFT JOIN employees a ON a.id = o.approved_by' +
     ' WHERE ' + conditions.join(' AND ') +
@@ -299,5 +310,5 @@ async function attendanceVsOT({ employeeId, otDate, startTime, endTime }) {
 module.exports = {
   getAllOT, createOT, updateOTStatus, deleteOT, getOTSummary,
   getOTReportPerEmployee, getOTMonthlyBreakdown, getOTDailyRecords, updateOTRecord,
-  attendanceVsOT,
+  attendanceVsOT, ATT_COLS, ATT_JOIN,
 };

@@ -126,6 +126,17 @@
   .ot-type-label.holiday { background:#fff7ed; color:#FF731C; border:1px solid #FFD9BF; }
 
 
+  /* เวลาเข้า-ออกงานจริงของวันที่ขอ OT */
+  .att-box { margin-top: 12px; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; line-height: 1.6; background: #F7FAFD; border: 1px solid #D7EAFA; display: none; }
+  .att-box.show { display: block; }
+  .att-box .att-row { display: flex; justify-content: space-between; }
+  .att-box b { color: #073F73; }
+  .att-box .att-ok   { color: #16a34a; font-weight: 600; margin-top: 4px; }
+  .att-box .att-warn { color: #dc2626; font-weight: 600; margin-top: 4px; }
+  .att-box .att-info { color: #6b7280; margin-top: 4px; }
+  .ot-att { font-size: 11.5px; margin-top: 6px; color: #6b7280; }
+  .ot-att .w { color: #dc2626; font-weight: 600; }
+  .ot-att .g { color: #16a34a; font-weight: 600; }
 </style>
   <link rel="stylesheet" href="/assets/torkun-theme.css">
 </head>
@@ -155,7 +166,7 @@
       <div class="card-title">วันที่ทำ OT</div>
       <div class="field">
         <label>เลือกวันที่ <span class="req">*</span></label>
-        <input type="date" id="ot-date" onchange="checkOTType(this.value)" oninput="calcHours()">
+        <input type="date" id="ot-date" onchange="checkOTType(this.value); checkAttendance()" oninput="calcHours()">
       </div>
       <div id="ot-type-label" class="ot-type-label" style="display:none;"></div>
     </div>
@@ -166,13 +177,15 @@
       <div class="time-row">
         <div class="field">
           <label>🕐 เวลาเริ่ม <span class="req">*</span></label>
-          <input type="time" id="ot-start" oninput="calcHours()" placeholder="--:--">
+          <input type="time" id="ot-start" oninput="calcHours()" onchange="checkAttendance()" placeholder="--:--">
         </div>
         <div class="field">
           <label>🕕 เวลาสิ้นสุด <span class="req">*</span></label>
-          <input type="time" id="ot-end" oninput="calcHours()" placeholder="--:--">
+          <input type="time" id="ot-end" oninput="calcHours()" onchange="checkAttendance()" placeholder="--:--">
         </div>
       </div>
+      <!-- เวลาเข้า-ออกงานจริงของวันนั้น (เทียบกับช่วง OT ที่กรอก) -->
+      <div class="att-box" id="att-box"></div>
       <div style="margin-top:12px;">
         <div class="hours-preview" id="hours-preview">
           <div class="hours-num" id="hours-num">0</div>
@@ -289,6 +302,43 @@ function calcHours() {
 }
 
 
+
+// ---- เวลาเข้า-ออกงานจริงของวันที่เลือก ----
+//   ใช้ข้อมูลเดียวกับที่ผู้อนุมัติเห็น — พนักงานจะได้ขอ OT ให้ตรงกับเวลาที่อยู่จริง
+let _attSeq = 0;
+async function checkAttendance() {
+  const box  = document.getElementById('att-box');
+  const date = document.getElementById('ot-date').value;
+  const st   = document.getElementById('ot-start').value;
+  const en   = document.getElementById('ot-end').value;
+  if (!date || !lineUserId) { box.classList.remove('show'); return; }
+  const seq = ++_attSeq;
+  try {
+    const q = new URLSearchParams({ line_user_id: lineUserId, date });
+    if (st) q.set('start', st); if (en) q.set('end', en);
+    const res = await fetch('/api/ot/attendance-check?' + q);
+    const a = await res.json();
+    if (seq !== _attSeq) return;
+    if (!res.ok) throw new Error(a.error || 'โหลดเวลาเข้า-ออกไม่สำเร็จ');
+    const fmtMin = m => m >= 60 ? `${Math.floor(m / 60)} ชม.${m % 60 ? ' ' + (m % 60) + ' นาที' : ''}` : `${m} นาที`;
+    let note;
+    switch (a.status) {
+      case 'future':      note = '<div class="att-info">📅 ขอ OT ล่วงหน้า — ผู้อนุมัติจะเห็นเวลาออกงานจริงหลังจากคุณเช็คเอาท์</div>'; break;
+      case 'no_record':   note = '<div class="att-warn">⚠️ ไม่มีบันทึกเข้า-ออกงานวันนี้ — ผู้อนุมัติจะตรวจสอบเวลาไม่ได้</div>'; break;
+      case 'no_checkout': note = '<div class="att-info">⏳ ยังไม่ได้เช็คเอาท์ — อย่าลืมเช็คเอาท์หลังทำ OT เสร็จ</div>'; break;
+      case 'short':       note = `<div class="att-warn">⚠️ เวลาสิ้นสุด OT (${a.ot_end_label}) เลยเวลาออกงานจริง ${fmtMin(a.short_minutes)}</div>`; break;
+      case 'covered':     note = '<div class="att-ok">✓ ช่วง OT อยู่ภายในเวลาที่ทำงานจริง</div>'; break;
+      default:            note = '<div class="att-info">กรอกเวลาเริ่ม-สิ้นสุด เพื่อเทียบกับเวลาออกงาน</div>';
+    }
+    box.innerHTML = `
+      <div class="att-row"><span>🟢 เข้างานจริง</span><b>${a.check_in || '—'}</b></div>
+      <div class="att-row"><span>🟠 ออกงานจริง</span><b>${a.check_out || '—'}</b></div>${note}`;
+    box.classList.add('show');
+  } catch (e) {
+    if (seq !== _attSeq) return;
+    box.innerHTML = `<div class="att-info">${e.message}</div>`; box.classList.add('show');
+  }
+}
 
 async function checkOTType(dateStr) {
   const label = document.getElementById('ot-type-label');
@@ -428,6 +478,14 @@ async function loadHistory() {
   }
 }
 
+function otAttLine(r) {
+  if (!r.att_check_in && !r.att_check_out) return 'เข้า-ออกงานจริง: ไม่มีบันทึก';
+  if (!r.att_check_out) return `เข้างาน ${r.att_check_in} · ยังไม่ได้เช็คเอาท์`;
+  const short = Number(r.ot_short_minutes || 0);
+  return `เข้า ${r.att_check_in || '—'} · ออกงานจริง <b>${r.att_check_out}</b> ` +
+    (short > 0 ? `<span class="w">· ออกก่อนเวลา OT ${short} นาที</span>` : '<span class="g">· ครบ ✓</span>');
+}
+
 function renderHistory() {
   const list = document.getElementById('history-list');
   const st = document.getElementById('h-status').value;
@@ -454,6 +512,7 @@ function renderHistory() {
         <span>⏱ <strong>${parseFloat(r.total_hours||0).toFixed(1)} ชม.</strong></span>
       </div>
       ${r.reason ? `<div class="ot-reason">${r.reason.replace(/</g,'&lt;')}</div>` : ''}
+      <div class="ot-att">${otAttLine(r)}</div>
     </div>
   `).join('');
 }

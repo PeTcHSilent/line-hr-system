@@ -239,6 +239,36 @@ async function getAttendanceHistory(employeeId, days = 14) {
 }
 
 /**
+ * ประวัติลงเวลา "ทั้งเดือน" ของพนักงานคนเดียว (หน้า Clock In/Out ใน LINE)
+ *   year/month = เดือนตามปฏิทิน (ค.ศ.) · คืนแถวเรียงวันล่าสุดก่อน + สรุปท้ายเดือน
+ */
+async function getAttendanceMonth(employeeId, year, month) {
+  const result = await db.query(
+    `SELECT work_date, check_in, check_out,
+            check_in_within_radius, check_out_within_radius,
+            check_in_distance, check_out_distance, check_in_type, note,
+            ROUND(EXTRACT(EPOCH FROM (check_out - check_in))/3600, 2) AS hours_worked
+       FROM attendance
+      WHERE employee_id = $1
+        AND work_date >= make_date($2, $3, 1)
+        AND work_date <  (make_date($2, $3, 1) + INTERVAL '1 month')
+      ORDER BY work_date DESC`,
+    [employeeId, year, month]
+  );
+  const rows = result.rows;
+  const hours = rows.reduce((s, r) => s + (parseFloat(r.hours_worked) || 0), 0);
+  return {
+    rows,
+    summary: {
+      days:        rows.filter(r => r.check_in).length,
+      total_hours: Math.round(hours * 10) / 10,
+      no_checkout: rows.filter(r => r.check_in && !r.check_out).length,
+      outside:     rows.filter(r => r.check_in_within_radius === false || r.check_out_within_radius === false).length,
+    },
+  };
+}
+
+/**
  * ดึงข้อมูล Attendance ทั้งหมด (สำหรับ Admin)
  * รองรับ filter: date, departmentId, employeeId
  */
@@ -262,7 +292,7 @@ async function getAllAttendance({ date, departmentId, employeeId, month, year, b
             a.check_in_within_radius, a.check_out_within_radius,
             a.note, a.check_in_type,
             ROUND(EXTRACT(EPOCH FROM (a.check_out - a.check_in))/3600, 2) AS hours_worked,
-            e.name AS employee_name, e.employee_code,
+            e.name AS employee_name, e.employee_code, e.nickname AS employee_nickname,
             d.name AS department_name,
             b.name AS branch_name,
             bo.name AS check_out_branch_name
@@ -273,7 +303,7 @@ async function getAllAttendance({ date, departmentId, employeeId, month, year, b
      LEFT JOIN branches bo ON bo.id = a.check_out_branch_id
      ${where}
      ORDER BY a.work_date DESC, a.check_in DESC
-     LIMIT 500`,
+     LIMIT 5000`,
     values
   );
   return result.rows;
@@ -331,6 +361,7 @@ module.exports = {
   checkOut,
   getTodayStatus,
   getAttendanceHistory,
+  getAttendanceMonth,
   getAllAttendance,
   getAttendanceReport,
 };

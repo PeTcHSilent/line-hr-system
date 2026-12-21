@@ -145,12 +145,13 @@ router.get('/mine', resolveLineUser, async (req, res) => {
     const m = month ? parseInt(month) : null;
     if (m !== null && (!(m >= 1 && m <= 12) || !y)) return res.status(400).json({ error: 'เดือนไม่ถูกต้อง' });
     const result = await db.query(
-      'SELECT id, ot_date, ot_type, start_time, end_time, total_hours, status, reason, created_at ' +
-      'FROM ot_records ' +
-      'WHERE employee_id = $1 ' +
-      'AND ($2::int IS NULL OR EXTRACT(YEAR FROM ot_date) = $2) ' +
-      'AND ($3::int IS NULL OR EXTRACT(MONTH FROM ot_date) = $3) ' +
-      (m ? 'ORDER BY ot_date DESC, start_time DESC' : 'ORDER BY ot_date DESC LIMIT 20'),
+      'SELECT o.id, o.ot_date, o.ot_type, o.start_time, o.end_time, o.total_hours, o.status, o.reason, o.created_at' +
+      otService.ATT_COLS + ' ' +
+      'FROM ot_records o' + otService.ATT_JOIN + ' ' +
+      'WHERE o.employee_id = $1 ' +
+      'AND ($2::int IS NULL OR EXTRACT(YEAR FROM o.ot_date) = $2) ' +
+      'AND ($3::int IS NULL OR EXTRACT(MONTH FROM o.ot_date) = $3) ' +
+      (m ? 'ORDER BY o.ot_date DESC, o.start_time DESC' : 'ORDER BY o.ot_date DESC LIMIT 20'),
       [emp.id, y, m]
     );
     const rows = result.rows;
@@ -182,6 +183,24 @@ router.get('/mine', resolveLineUser, async (req, res) => {
         pending_hours: hrs(rows.filter(r => r.status === 'pending')),
       },
     });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/ot/attendance-check?line_user_id=&date=YYYY-MM-DD&start=HH:MM&end=HH:MM
+// หน้าขอ OT (LINE) — โชว์เวลาเข้า-ออกงานจริงของวันนั้น เทียบกับช่วง OT ที่กำลังกรอก
+router.get('/attendance-check', resolveLineUser, async (req, res) => {
+  try {
+    const { line_user_id, date } = req.query;
+    if (!line_user_id) return res.status(400).json({ error: 'ต้องระบุ line_user_id' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return res.status(400).json({ error: 'วันที่ไม่ถูกต้อง' });
+    const t = v => /^\d{2}:\d{2}$/.test(v || '') ? v : null;
+    const emp = await employeeService.findByLineId(line_user_id);
+    if (!emp) return res.status(404).json({ error: 'ไม่พบพนักงาน' });
+    const start = t(req.query.start) || '00:00', end = t(req.query.end) || '00:01';
+    const r = await otService.attendanceVsOT({ employeeId: emp.id, otDate: date, startTime: start, endTime: end });
+    // ยังไม่กรอกเวลา OT → ส่งแค่เวลาเข้า-ออก ไม่ต้องตัดสินว่าครบหรือไม่
+    if (!t(req.query.start) || !t(req.query.end)) { r.short_minutes = 0; if (r.status === 'short' || r.status === 'covered') r.status = 'times_only'; }
+    res.json(r);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

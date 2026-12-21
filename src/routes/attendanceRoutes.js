@@ -190,7 +190,8 @@ router.get('/today', resolveLineUser, async (req, res) => {
 });
 
 // GET /api/attendance/history?line_user_id=xxx&days=14
-// ประวัติ LIFF (พนักงาน)
+// GET /api/attendance/history?line_user_id=xxx&month=2026-12   ← ทั้งเดือน + สรุป
+// ประวัติ LIFF (พนักงาน) — ดูได้เฉพาะของตัวเอง (ผูกกับ LINE ที่ยืนยันแล้ว)
 router.get('/history', resolveLineUser, async (req, res) => {
   try {
     const uid  = req.query.line_user_id || req.query.lineUserId;
@@ -199,6 +200,14 @@ router.get('/history', resolveLineUser, async (req, res) => {
 
     const employee = await employeeService.findByLineId(uid);
     if (!employee) return res.status(404).json({ error: 'ไม่พบพนักงาน' });
+
+    if (req.query.month) {
+      const m = /^(\d{4})-(\d{1,2})$/.exec(String(req.query.month));
+      if (!m || +m[2] < 1 || +m[2] > 12) return res.status(400).json({ error: 'เดือนไม่ถูกต้อง (ใช้รูปแบบ YYYY-MM)' });
+      const data = await attendanceService.getAttendanceMonth(employee.id, +m[1], +m[2]);
+      return res.json({ employee_name: employee.name, month: `${m[1]}-${String(m[2]).padStart(2, '0')}`,
+                        hire_date: employee.hire_date || null, history: data.rows, summary: data.summary });
+    }
 
     const history = await attendanceService.getAttendanceHistory(employee.id, days);
     res.json({ employee_name: employee.name, history });

@@ -88,6 +88,17 @@
   .hist-times { flex: 1; }
   .hist-t     { font-size: 12px; color: #374151; }
   .hist-hours { font-size: 12px; color: #6b7280; }
+  /* ประวัติรายเดือน */
+  .month-nav { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid #f0f4f8; }
+  .month-nav button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid #e8ecf0; background: #fff; font-size: 16px; color: #0F78D6; cursor: pointer; }
+  .month-nav button:disabled { color: #d1d5db; cursor: default; }
+  .month-label { font-size: 14px; font-weight: 700; color: #073F73; }
+  .month-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px 12px; border-bottom: 1px solid #f0f4f8; background: #F7FAFD; }
+  .month-sum div { text-align: center; }
+  .month-sum b { display: block; font-size: 16px; color: #0F78D6; }
+  .month-sum span { font-size: 10.5px; color: #6b7280; }
+  .hist-row.today { background: #EAF3FC; }
+  .hist-flag { font-size: 10.5px; color: #E8610F; margin-top: 2px; }
 
   /* Toast */
   #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1a1a2e; color: #fff; padding: 10px 20px; border-radius: 20px; font-size: 13px; opacity: 0; transition: opacity 0.3s; pointer-events: none; white-space: nowrap; z-index: 99; }
@@ -166,9 +177,19 @@
     กำลังโหลด...
   </button>
 
-  <!-- ประวัติ 7 วัน -->
-  <div class="history-card">
-    <div class="history-title">ประวัติ 7 วันล่าสุด</div>
+  <!-- ประวัติรายเดือน -->
+  <div class="history-card" id="history-card">
+    <div class="history-title">📅 ประวัติเข้า-ออกงาน</div>
+    <div class="month-nav">
+      <button id="m-prev" onclick="shiftMonth(-1)" aria-label="เดือนก่อน">‹</button>
+      <div class="month-label" id="m-label">—</div>
+      <button id="m-next" onclick="shiftMonth(1)" aria-label="เดือนถัดไป">›</button>
+    </div>
+    <div class="month-sum">
+      <div><b id="s-days">–</b><span>วันที่มาทำงาน</span></div>
+      <div><b id="s-hours">–</b><span>ชั่วโมงรวม</span></div>
+      <div><b id="s-noout" style="color:#E8610F">–</b><span>ไม่ได้เช็คเอาท์</span></div>
+    </div>
     <div id="history-list">
       <div style="text-align:center;padding:18px;color:#9ca3af;font-size:12px;">กำลังโหลด...</div>
     </div>
@@ -433,29 +454,73 @@ async function loadTodayStatus() {
   renderStatus(todayStatus);
 }
 
+// ---- ประวัติรายเดือน ----
+//   ย้อนหลังได้ 24 เดือน · เดือนปัจจุบันเป็นค่าเริ่มต้น
+const TH_MONTHS = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+const MAX_BACK = 24;
+const _now = new Date(Date.now() + 7 * 3600e3);                    // วันนี้ตามเวลาไทย
+const NOW_Y = _now.getUTCFullYear(), NOW_M = _now.getUTCMonth() + 1;
+const TODAY_ISO = _now.toISOString().slice(0, 10);
+let histY = NOW_Y, histM = NOW_M, histSeq = 0;
+
+function monthsBack(y, m) { return (NOW_Y - y) * 12 + (NOW_M - m); }
+function shiftMonth(step) {
+  let y = histY, m = histM + step;
+  if (m < 1) { m = 12; y--; } else if (m > 12) { m = 1; y++; }
+  const back = monthsBack(y, m);
+  if (back < 0 || back > MAX_BACK) return;
+  histY = y; histM = m;
+  loadHistory();
+}
+const isoDate = v => typeof v === 'string' ? v.slice(0, 10)
+  : new Date(new Date(v).getTime() + 7 * 3600e3).toISOString().slice(0, 10);
+
 async function loadHistory() {
-  const res = await fetch(`${API}/api/attendance/history?line_user_id=${lineUserId}&days=7`);
-  const data = await res.json();
-  const rows = data.history || [];
+  const seq = ++histSeq;                                  // กดเปลี่ยนเดือนเร็ว ๆ → ใช้ผลของครั้งล่าสุดเท่านั้น
   const list = document.getElementById('history-list');
-  if (!rows.length) { list.innerHTML = '<div style="text-align:center;padding:16px;color:#9ca3af;font-size:12px;">ไม่มีข้อมูล</div>'; return; }
-  list.innerHTML = rows.map(r => {
-    const d = new Date(r.work_date);
-    const inGPS  = r.check_in_within_radius  === false ? ' ⚠️' : '';
-    const outGPS = r.check_out_within_radius === false ? ' ⚠️' : '';
-    const hrs = r.hours_worked ? `${parseFloat(r.hours_worked).toFixed(1)} ชม.` : '—';
-    return `<div class="hist-row">
-      <div>
-        <div class="hist-date">${d.toLocaleDateString('th-TH',{day:'numeric',month:'short'})}</div>
-        <div class="hist-day">${d.toLocaleDateString('th-TH',{weekday:'short'})}</div>
-      </div>
-      <div class="hist-times" style="flex:1;">
-        <div class="hist-t">▶ ${fmtTime(r.check_in)}${inGPS}</div>
-        <div class="hist-t" style="color:#9ca3af;">◀ ${fmtTime(r.check_out)}${outGPS}</div>
-      </div>
-      <div class="hist-hours">${hrs}</div>
-    </div>`;
-  }).join('');
+  document.getElementById('m-label').textContent = `${TH_MONTHS[histM - 1]} ${histY + 543}`;
+  document.getElementById('m-prev').disabled = monthsBack(histY, histM) >= MAX_BACK;
+  document.getElementById('m-next').disabled = monthsBack(histY, histM) <= 0;
+  list.innerHTML = '<div style="text-align:center;padding:18px;color:#9ca3af;font-size:12px;">กำลังโหลด...</div>';
+  try {
+    const ym = `${histY}-${String(histM).padStart(2, '0')}`;
+    const res = await fetch(`${API}/api/attendance/history?line_user_id=${encodeURIComponent(lineUserId)}&month=${ym}`);
+    const data = await res.json().catch(() => ({}));
+    if (seq !== histSeq) return;
+    if (!res.ok) throw new Error(data.error || `โหลดไม่สำเร็จ (HTTP ${res.status})`);
+    const rows = data.history || [], sum = data.summary || {};
+    document.getElementById('s-days').textContent  = sum.days ?? 0;
+    document.getElementById('s-hours').textContent = Number(sum.total_hours || 0).toFixed(1);
+    document.getElementById('s-noout').textContent = sum.no_checkout ?? 0;
+    if (!rows.length) {
+      list.innerHTML = `<div style="text-align:center;padding:18px;color:#9ca3af;font-size:12px;">ไม่มีบันทึกเวลาใน${TH_MONTHS[histM - 1]} ${histY + 543}</div>`;
+      return;
+    }
+    list.innerHTML = rows.map(r => {
+      const iso = isoDate(r.work_date);
+      const d = new Date(iso + 'T00:00:00+07:00');
+      const inGPS  = r.check_in_within_radius  === false ? ' ⚠️' : '';
+      const outGPS = r.check_out_within_radius === false ? ' ⚠️' : '';
+      const hrs = r.hours_worked ? `${parseFloat(r.hours_worked).toFixed(1)} ชม.` : '—';
+      const flag = r.check_in && !r.check_out && iso !== TODAY_ISO ? '<div class="hist-flag">ไม่ได้เช็คเอาท์ — แจ้ง HR</div>'
+                 : r.check_in_type === 'manual' ? '<div class="hist-flag" style="color:#6b7280">HR แก้ไขเวลา</div>' : '';
+      return `<div class="hist-row${iso === TODAY_ISO ? ' today' : ''}">
+        <div>
+          <div class="hist-date">${d.toLocaleDateString('th-TH',{day:'numeric',month:'short', timeZone:'Asia/Bangkok'})}</div>
+          <div class="hist-day">${d.toLocaleDateString('th-TH',{weekday:'short', timeZone:'Asia/Bangkok'})}</div>
+        </div>
+        <div class="hist-times" style="flex:1;">
+          <div class="hist-t">▶ เข้า ${fmtTime(r.check_in)}${inGPS}</div>
+          <div class="hist-t" style="color:#9ca3af;">◀ ออก ${fmtTime(r.check_out)}${outGPS}</div>
+          ${flag}
+        </div>
+        <div class="hist-hours">${hrs}</div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    if (seq !== histSeq) return;
+    list.innerHTML = `<div style="text-align:center;padding:16px;color:#ef4444;font-size:12px;">${e.message}</div>`;
+  }
 }
 
 // ---- Init ----
@@ -481,6 +546,9 @@ async function init() {
     await loadTodayStatus();
     loadHistory();
     getGPS();
+    // ลิงก์ตรงไปที่ประวัติ: /liff/checkin?view=history (ใช้ทำปุ่มใน Rich Menu ได้)
+    if (/view=history/.test(location.search + location.hash))
+      setTimeout(() => document.getElementById('history-card').scrollIntoView({ behavior: 'smooth' }), 400);
   } catch (err) {
     document.getElementById('status-card').innerHTML =
       `<div style="text-align:center;padding:18px;color:#ef4444;">เกิดข้อผิดพลาด: ${err.message}</div>`;

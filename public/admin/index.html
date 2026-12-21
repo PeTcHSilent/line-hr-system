@@ -64,7 +64,7 @@ tr:hover td{background:#f8fafc;}
 .filter-group{display:flex;flex-direction:column;gap:4px;}
 .filter-label{font-size:11px;font-weight:600;color:var(--muted);}
 /* form */
-input[type=text],input[type=number],input[type=email],input[type=date],input[type=time],input[type=password],select,textarea{
+input[type=text],input[type=number],input[type=email],input[type=date],input[type=month],input[type=time],input[type=password],select,textarea{
   border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:13px;width:100%;outline:none;background:#fff;}
 input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px #0F78D620;}
 .form-group{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;}
@@ -717,15 +717,23 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0
           </div>
         </div>
         <div class="filter-row">
-          <div class="filter-group"><div class="filter-label">วันที่</div>
-            <input type="date" id="att-date" style="width:150px;" onchange="loadAttendance()"></div>
+          <div class="filter-group"><div class="filter-label">พนักงาน</div>
+            <div style="display:flex;gap:4px;">
+              <input type="text" id="att-search" list="att-emp-list" placeholder="พิมพ์ชื่อ / ชื่อเล่น / รหัส" style="width:220px;"
+                     oninput="onAttEmpInput()" onchange="onAttEmpInput(true)" autocomplete="off">
+              <button class="btn btn-secondary btn-sm" id="att-emp-clear" onclick="clearAttEmp()" style="display:none;" title="ล้าง">✕</button>
+            </div>
+            <datalist id="att-emp-list"></datalist></div>
+          <div class="filter-group"><div class="filter-label">วันที่ (วันเดียว)</div>
+            <input type="date" id="att-date" style="width:150px;" onchange="onAttDate()"></div>
+          <div class="filter-group"><div class="filter-label">หรือ ทั้งเดือน</div>
+            <input type="month" id="att-month" style="width:150px;" onchange="onAttMonth()"></div>
           <div class="filter-group"><div class="filter-label">แผนก</div>
             <select id="att-dept" style="width:160px;" onchange="loadAttendance()"><option value="">ทุกแผนก</option></select></div>
           <div class="filter-group"><div class="filter-label">สาขา</div>
             <select id="att-branch" style="width:140px;" onchange="loadAttendance()"><option value="">ทุกสาขา</option></select></div>
-          <div class="filter-group"><div class="filter-label">ค้นหา</div>
-            <input type="text" id="att-search" placeholder="ชื่อ / รหัส" style="width:160px;" oninput="filterAttendance()"></div>
         </div>
+        <div id="att-scope" style="font-size:12px;color:#64748B;margin:-4px 0 10px;"></div>
         <div class="tbl-wrap">
           <table><thead><tr><th>ชื่อพนักงาน</th><th>แผนก</th><th>สาขา</th><th>วันที่</th><th>เช็คอิน</th><th>เช็คเอาท์</th><th>ชั่วโมง</th><th>In GPS</th><th>Out GPS</th><th>แก้ไข</th></tr></thead>
           <tbody id="att-tbody"><tr><td colspan="10" class="no-data">กำลังโหลด...</td></tr></tbody></table>
@@ -941,8 +949,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0
             </select></div>
         </div>
         <div class="tbl-wrap">
-          <table><thead><tr><th>รหัส</th><th>พนักงาน</th><th>แผนก</th><th>วันที่</th><th>เวลา</th><th>ชั่วโมง</th><th>สาเหตุ</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
-          <tbody id="ot-tbody"><tr><td colspan="9" class="no-data">กำลังโหลด...</td></tr></tbody></table>
+          <table><thead><tr><th>รหัส</th><th>พนักงาน</th><th>แผนก</th><th>วันที่</th><th>เวลาที่ขอ OT</th><th title="เวลาเช็คเอาท์จริงของวันนั้น เทียบกับเวลาสิ้นสุด OT">ออกงานจริง</th><th>ชั่วโมง</th><th>สาเหตุ</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
+          <tbody id="ot-tbody"><tr><td colspan="10" class="no-data">กำลังโหลด...</td></tr></tbody></table>
         </div>
       </div>
       <!-- OT Report per employee -->
@@ -4282,8 +4290,10 @@ let attInited = false;
 async function initAttendance() {
   if (!attInited) {
     // Set today's date as default
-    const today = new Date().toISOString().slice(0, 10);
+    // วันนี้ตามเวลาไทย (toISOString เป็น UTC — ก่อน 07:00 จะได้วันของเมื่อวาน)
+    const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
     document.getElementById('att-date').value = today;
+    document.getElementById('att-month').value = today.slice(0, 7);
     // Populate dept filter
     const deptSel = document.getElementById('att-dept');
     allDepts.forEach(d => {
@@ -4294,25 +4304,78 @@ async function initAttendance() {
     attInited = true;
   }
   if (!allBranches.length) { await loadBranches(); populateBranchDropdowns(); }
+  await fillAttEmpList();
   loadAttendance();
 }
 
+// ── เลือกพนักงาน ─────────────────────────────────────────────
+//   ❗ เดิมช่องค้นหากรองเฉพาะแถวที่โหลดมาแล้ว และหน้าเปิดมาที่ "วันนี้"
+//      คนที่ยังไม่เช็คอินวันนี้จึง "หาชื่อไม่เจอ" — ตอนนี้เลือกจากรายชื่อพนักงานทั้งหมด
+//      แล้วดึงข้อมูลของคนนั้นจากเซิร์ฟเวอร์ทั้งเดือน
+let attEmpId = null;
+const attEmpLabel = e => `${e.employee_code || ''} · ${e.name}${_empNick(e) ? ` (${_empNick(e)})` : ''}${e.is_active === false ? ' [ออกแล้ว]' : ''}`;
+async function fillAttEmpList() {
+  if (!allEmployees.length) {
+    try { const r = await apiFetch(`${API}/api/employee/?include_inactive=true`); allEmployees = await r.json(); setNicks(allEmployees); }
+    catch (_) {}
+  }
+  const list = [...(allEmployees || [])].sort((a, b) =>
+    (b.is_active !== false) - (a.is_active !== false) || String(a.employee_code).localeCompare(String(b.employee_code)));
+  document.getElementById('att-emp-list').innerHTML =
+    list.map(e => `<option value="${attEmpLabel(e).replace(/"/g, '&quot;')}"></option>`).join('');
+}
+function onAttEmpInput(committed) {
+  const v = document.getElementById('att-search').value.trim();
+  document.getElementById('att-emp-clear').style.display = v ? '' : 'none';
+  const hit = (allEmployees || []).find(e => attEmpLabel(e) === v);
+  if (hit) {
+    if (attEmpId !== hit.id) {
+      attEmpId = hit.id;
+      document.getElementById('att-date').value = '';      // ดูทั้งเดือนของคนนี้
+      if (!document.getElementById('att-month').value)
+        document.getElementById('att-month').value = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7);
+      loadAttendance();
+    }
+    return;
+  }
+  if (attEmpId !== null && (committed || !v)) { attEmpId = null; loadAttendance(); return; }
+  filterAttendance();                                       // ยังพิมพ์ไม่ครบ → กรองแถวที่มีอยู่ไปก่อน
+}
+function clearAttEmp() {
+  document.getElementById('att-search').value = '';
+  document.getElementById('att-emp-clear').style.display = 'none';
+  if (attEmpId !== null) { attEmpId = null; loadAttendance(); } else filterAttendance();
+}
+function onAttDate()  { if (document.getElementById('att-date').value) document.getElementById('att-month').value = document.getElementById('att-date').value.slice(0, 7); loadAttendance(); }
+function onAttMonth() { document.getElementById('att-date').value = ''; loadAttendance(); }
+
 async function loadAttendance() {
   const date   = document.getElementById('att-date').value;
+  const month  = document.getElementById('att-month').value;      // YYYY-MM
   const dept   = document.getElementById('att-dept').value;
   const branch = document.getElementById('att-branch')?.value || '';
   const params = new URLSearchParams();
-  if (date)   params.append('date', date);
-  if (dept)   params.append('department_id', dept);
-  if (branch) params.append('branch_id', branch);
+  if (date) params.append('date', date);
+  else if (month) { params.append('year', month.slice(0, 4)); params.append('month', String(+month.slice(5, 7))); }
+  if (dept)     params.append('department_id', dept);
+  if (branch)   params.append('branch_id', branch);
+  if (attEmpId) params.append('employee_id', attEmpId);
+
+  const TH_M = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  const when = date ? `วันที่ ${new Date(date + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })}`
+             : month ? `ทั้งเดือน ${TH_M[+month.slice(5, 7) - 1]} ${+month.slice(0, 4) + 543}` : 'ทุกช่วงเวลา';
+  const who = attEmpId ? (allEmployees.find(e => e.id === attEmpId)?.name || '') : 'พนักงานทุกคน';
+  document.getElementById('att-scope').textContent = `แสดง: ${who} · ${when}`;
 
   const res = await apiFetch(`${API}/api/attendance/all?${params}`);
   allAttendance = await res.json();
+  if (!Array.isArray(allAttendance)) allAttendance = [];
   filterAttendance();
 }
 
 function filterAttendance() {
-  const kw = (document.getElementById('att-search').value || '').toLowerCase();
+  // เลือกพนักงานจากรายชื่อแล้ว = เซิร์ฟเวอร์กรองให้แล้ว ไม่ต้องกรองซ้ำด้วยข้อความ
+  const kw = attEmpId ? '' : (document.getElementById('att-search').value || '').trim().toLowerCase();
   const data = kw
     ? allAttendance.filter(r =>
         ((r.employee_name || '') + ENT(r)).toLowerCase().includes(kw) ||
@@ -4836,7 +4899,7 @@ async function loadOT() {
     document.getElementById('ot-stat-rejected').textContent = sum.rejected  || 0;
     document.getElementById('ot-stat-hours').textContent    = parseFloat(sum.total_hours || 0).toFixed(1);
 
-    if (!allOT.length) { tbody.innerHTML = '<tr><td colspan="9" class="no-data">ไม่พบข้อมูล</td></tr>'; return; }
+    if (!allOT.length) { tbody.innerHTML = '<tr><td colspan="10" class="no-data">ไม่พบข้อมูล</td></tr>'; return; }
     const fmtDate = s => s ? new Date(s).toLocaleDateString('th-TH', {day:'2-digit',month:'short',year:'numeric'}) : '—';
     tbody.innerHTML = allOT.map(r => {
       const initials = (r.employee_name||'?').trim().split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
@@ -4851,6 +4914,7 @@ async function loadOT() {
         <td style="font-size:12px;">${r.department_name||'—'}</td>
         <td style="font-size:12px;">${fmtDate(r.ot_date)}</td>
         <td style="font-size:12px;">${timeRange}</td>
+        <td style="font-size:12px;white-space:nowrap;">${otClockOutCell(r)}</td>
         <td style="text-align:center;font-weight:600;color:#0F78D6;">${hours}</td>
         <td style="font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r.reason||'—'}</td>
         <td><span class="ot-badge ot-${r.status}">${{pending:'รอ อนุมัติ',approved:'อนุมัติ',rejected:'ปฏิเสธ'}[r.status]||r.status}</span></td>
@@ -4858,8 +4922,23 @@ async function loadOT() {
       </tr>`;
     }).join('');
   } catch(err) {
-    tbody.innerHTML = `<tr><td colspan="9" class="no-data" style="color:#ef4444;">${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="no-data" style="color:#ef4444;">${err.message}</td></tr>`;
   }
+}
+
+// เวลาออกงานจริงเทียบกับเวลาสิ้นสุด OT (สูตรเดียวกับการ์ดอนุมัติใน LINE)
+function otClockOutCell(r) {
+  const fmtMin = m => m >= 60 ? `${Math.floor(m / 60)} ชม. ${m % 60 ? (m % 60) + ' น.' : ''}`.trim() : `${m} นาที`;
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const d = String(r.ot_date || '').slice(0, 10);
+  if (!r.att_check_in && !r.att_check_out)
+    return d > today ? '<span style="color:#9ca3af;">ยังไม่ถึงวัน</span>' : '<span style="color:#9ca3af;">ไม่มีบันทึกเวลา</span>';
+  if (!r.att_check_out) return `<span style="color:#d97706;" title="เข้างาน ${r.att_check_in}">ยังไม่เช็คเอาท์</span>`;
+  const short = Number(r.ot_short_minutes || 0);
+  const badge = short > 0
+    ? `<div style="color:#dc2626;font-size:11px;">⚠️ ออกก่อนเวลา OT ${fmtMin(short)}</div>`
+    : `<div style="color:#16a34a;font-size:11px;">✓ อยู่ครบตามที่ขอ</div>`;
+  return `<b style="color:#FF731C;">${r.att_check_out}</b> <span style="color:#9ca3af;font-size:11px;">(เข้า ${r.att_check_in || '—'})</span>${badge}`;
 }
 
 async function approveOT(id) {
