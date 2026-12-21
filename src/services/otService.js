@@ -86,18 +86,24 @@ async function deleteOT(id, employeeId) {
   return { success: true };
 }
 
-async function getOTSummary({ year, month } = {}) {
+// ตัวเลขสรุปบนหน้า OT — ใช้ตัวกรองชุดเดียวกับตาราง (พนักงาน/แผนก/สาขา) ตัวเลขจะได้ตรงกับรายการที่เห็น
+async function getOTSummary({ year, month, employeeId, departmentId, branchId } = {}) {
   const cy = year  || new Date().getFullYear();
   const cm = month || new Date().getMonth() + 1;
+  const cond = ['EXTRACT(YEAR FROM o.ot_date)=$1', 'EXTRACT(MONTH FROM o.ot_date)=$2'];
+  const values = [cy, cm];
+  if (employeeId)   { values.push(employeeId);   cond.push('o.employee_id = $'   + values.length); }
+  if (departmentId) { values.push(departmentId); cond.push('e.department_id = $' + values.length); }
+  if (branchId)     { values.push(branchId);     cond.push('e.branch_id = $'     + values.length); }
   const result = await db.query(
     'SELECT' +
-    "  COUNT(*) FILTER (WHERE status='pending')  AS pending," +
-    "  COUNT(*) FILTER (WHERE status='approved') AS approved," +
-    "  COUNT(*) FILTER (WHERE status='rejected') AS rejected," +
-    "  COALESCE(SUM(total_hours) FILTER (WHERE status='approved'), 0) AS total_hours" +
-    ' FROM ot_records' +
-    ' WHERE EXTRACT(YEAR FROM ot_date)=$1 AND EXTRACT(MONTH FROM ot_date)=$2',
-    [cy, cm]
+    "  COUNT(*) FILTER (WHERE o.status='pending')  AS pending," +
+    "  COUNT(*) FILTER (WHERE o.status='approved') AS approved," +
+    "  COUNT(*) FILTER (WHERE o.status='rejected') AS rejected," +
+    "  COALESCE(SUM(o.total_hours) FILTER (WHERE o.status='approved'), 0) AS total_hours" +
+    ' FROM ot_records o JOIN employees e ON e.id = o.employee_id' +
+    ' WHERE ' + cond.join(' AND '),
+    values
   );
   return result.rows[0];
 }

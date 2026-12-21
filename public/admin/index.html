@@ -3336,6 +3336,8 @@ async function loadEmployees() {
     allEmployees = await res.json();
     if (!Array.isArray(allEmployees)) allEmployees = [];
     setNicks(allEmployees);
+    // เพิ่ม/แก้พนักงานแล้ว → รายชื่อในตัวกรองหน้า OT อัปเดตตาม
+    ['ot-emp', 'otr-emp'].forEach(id => { const sel = document.getElementById(id); if (sel && sel.options.length > 1) fillEmpSelect(sel); });
     renderTable(allEmployees);
     updateStats(allEmployees.filter(e => e.is_active !== false));
     populateDeptFilter();
@@ -4315,10 +4317,7 @@ async function initAttendance() {
 let attEmpId = null;
 const attEmpLabel = e => `${e.employee_code || ''} · ${e.name}${_empNick(e) ? ` (${_empNick(e)})` : ''}${e.is_active === false ? ' [ออกแล้ว]' : ''}`;
 async function fillAttEmpList() {
-  if (!allEmployees.length) {
-    try { const r = await apiFetch(`${API}/api/employee/?include_inactive=true`); allEmployees = await r.json(); setNicks(allEmployees); }
-    catch (_) {}
-  }
+  await ensureEmployees();
   const list = [...(allEmployees || [])].sort((a, b) =>
     (b.is_active !== false) - (a.is_active !== false) || String(a.employee_code).localeCompare(String(b.employee_code)));
   document.getElementById('att-emp-list').innerHTML =
@@ -4823,7 +4822,44 @@ async function copyHolidays() {
 let allOT = [];
 let otInited = false;
 
-function initOT() {
+// ❗ allEmployees โหลดเฉพาะตอนเปิดหน้า "พนักงาน" — ถ้าเข้าหน้าอื่นก่อน รายชื่อจะว่าง
+//   หน้าไหนต้องใช้รายชื่อ ให้เรียก ensureEmployees() ก่อนเสมอ
+let _empLoading = null;
+async function ensureEmployees() {
+  if (allEmployees && allEmployees.length) return allEmployees;
+  if (!_empLoading) _empLoading = (async () => {
+    try {
+      const r = await apiFetch(`${API}/api/employee/?include_inactive=true`);
+      const list = await r.json();
+      if (Array.isArray(list) && list.length && !allEmployees.length) { allEmployees = list; setNicks(allEmployees); }
+    } catch (e) { console.warn('[ensureEmployees]', e); }
+    finally { _empLoading = null; }
+  })();
+  await _empLoading;
+  return allEmployees;
+}
+
+// เติมรายชื่อพนักงานลง <select> — คงตัวเลือกแรก ("ทั้งหมด") ไว้
+//   คนที่ทำงานอยู่ขึ้นก่อน (เรียงรหัส) · คนที่ออกแล้วต่อท้าย เพื่อยังค้นประวัติ OT เก่าได้
+function fillEmpSelect(sel) {
+  if (!sel) return;
+  const keep = sel.value;
+  const first = sel.options[0] ? sel.options[0].outerHTML : '<option value="">ทั้งหมด</option>';
+  const byCode = (a, b) => String(a.employee_code || '').localeCompare(String(b.employee_code || ''), undefined, { numeric: true });
+  const active = allEmployees.filter(e => e.is_active !== false).sort(byCode);
+  const left   = allEmployees.filter(e => e.is_active === false).sort(byCode);
+  const opt = e => `<option value="${e.id}">${escNick(e.name)}${escNick(EET(e))}${e.employee_code ? ' (' + escNick(e.employee_code) + ')' : ''}${e.is_active === false ? ' — ออกแล้ว' : ''}</option>`;
+  sel.innerHTML = first + active.map(opt).join('') +
+    (left.length ? `<optgroup label="ออกแล้ว">${left.map(opt).join('')}</optgroup>` : '');
+  if (keep) sel.value = keep;
+}
+
+async function initOT() {
+  await ensureEmployees();
+  ['ot-emp', 'otr-emp'].forEach(id => {
+    const sel = document.getElementById(id);
+    if (sel && sel.options.length <= 1) fillEmpSelect(sel);   // ยังว่าง (เคยเปิดตอนรายชื่อยังไม่มา) → เติมใหม่
+  });
   if (!otInited) {
     const cy = new Date().getFullYear();
 
@@ -4847,17 +4883,7 @@ function initOT() {
       deptSel.appendChild(opt);
     });
 
-    // พนักงาน dropdown — ทั้ง OT list และ OT report
-    ['ot-emp', 'otr-emp'].forEach(id => {
-      const sel = document.getElementById(id);
-      if (!sel) return;
-      allEmployees.filter(e => e.is_active !== false).forEach(e => {
-        const opt = document.createElement('option');
-        opt.value = e.id;
-        opt.textContent = `${e.name}${EET(e)}${e.employee_code ? ' ('+e.employee_code+')' : ''}`;
-        sel.appendChild(opt);
-      });
-    });
+    // พนักงาน dropdown — เติมแล้วด้านบน (fillEmpSelect)
 
     // Default: เดือนปัจจุบัน
     const cm = String(new Date().getMonth() + 1);
@@ -4888,7 +4914,8 @@ async function loadOT() {
   try {
     const [listRes, sumRes] = await Promise.all([
       apiFetch(`${API}/api/ot?${params}`),
-      apiFetch(`${API}/api/ot/summary?year=${year}&month=${month}`),
+      // ตัวเลขสรุปใช้ตัวกรองเดียวกับตาราง (ยกเว้นสถานะ — ต้องเห็นครบทั้ง รอ/อนุมัติ/ปฏิเสธ)
+      apiFetch(`${API}/api/ot/summary?${(() => { const q = new URLSearchParams(params); q.delete('status'); return q; })()}`),
     ]);
     allOT = await listRes.json();
     if (!Array.isArray(allOT)) allOT = [];

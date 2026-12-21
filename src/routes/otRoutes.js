@@ -81,10 +81,13 @@ router.get('/', requireAuth, async (req, res) => {
 // GET /api/ot/summary
 router.get('/summary', requireAuth, async (req, res) => {
   try {
-    const { year, month } = req.query;
+    const { year, month, employee_id, department_id, branch_id } = req.query;
     const data = await otService.getOTSummary({
-      year:  year  ? parseInt(year)  : null,
-      month: month ? parseInt(month) : null,
+      year:         year          ? parseInt(year)          : null,
+      month:        month         ? parseInt(month)         : null,
+      employeeId:   employee_id   ? parseInt(employee_id)   : null,
+      departmentId: department_id ? parseInt(department_id) : null,
+      branchId:     branch_id     ? parseInt(branch_id)     : null,
     });
     res.json(data);
   } catch (err) { res.status(500).json({ error: err.message }); }
