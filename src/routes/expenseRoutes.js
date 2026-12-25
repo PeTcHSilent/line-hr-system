@@ -6,7 +6,7 @@ const line    = require('@line/bot-sdk');
 const { todayTH } = require('../utils/thaiDate');
 const audit   = require('../services/auditService');
 const { requireAuth } = require('../middleware/authMiddleware');
-const { resolveLineUser } = require('../services/lineVerifyService');
+const { resolveLineUser, requireLineUser } = require('../services/lineVerifyService');
 
 const client = new line.messagingApi.MessagingApiClient({
   channelAccessToken: process.env.LINE_CHANNEL_ACCESS_TOKEN,
@@ -105,7 +105,7 @@ router.post('/', resolveLineUser, async (req, res) => {
 });
 
 // ── GET /api/expense/mine?line_user_id=&year=&month= ──────────────
-router.get('/mine', resolveLineUser, async (req, res) => {
+router.get('/mine', requireLineUser, async (req, res) => {
   try {
     await ensureExpenseTable();
     const { line_user_id, year, month } = req.query;

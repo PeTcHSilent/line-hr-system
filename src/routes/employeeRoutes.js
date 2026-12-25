@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const employeeService = require('../services/employeeService');
 const audit  = require('../services/auditService');
-const { requireAuth } = require('../middleware/authMiddleware');
+const { requireAuth, stripPay, PAY_FIELDS } = require('../middleware/authMiddleware');
 const { resolveLineUser } = require('../services/lineVerifyService');
 
 // GET /api/employee/me?line_user_id=xxx — LIFF ใช้ดึงข้อมูลตัวเอง
@@ -48,7 +48,8 @@ router.get('/', requireAuth, async (req, res) => {
   try {
     const includeInactive = req.query.include_inactive === 'true';
     const employees = await employeeService.getAllEmployees({ includeInactive });
-    res.json(employees);
+    // Sub-Admin ที่ไม่มีสิทธิ์เมนูเงินเดือน → ไม่ส่งเงินเดือน/บัญชีธนาคาร/เลขบัตร ไปให้
+    res.json(stripPay(req, employees));
   } catch (err) {
     console.error('[GET /api/employee/]', err.message);
     res.status(500).json({ error: err.message });
@@ -185,8 +186,11 @@ router.patch('/:id/set-line', requireAuth, async (req, res) => {
 // ⚠️ ต้องอยู่ก่อน /:id ไม่งั้น Express จะจับ notify-targets เป็น id
 router.get('/notify-targets', async (req, res) => {
   try {
+    // ❗ เดิมถ้าไม่ได้ตั้ง HR_SYNC_SECRET ใครก็ดึงรายชื่อพนักงาน + LINE User ID ได้
     const secret = process.env.HR_SYNC_SECRET;
-    if (secret && req.headers['x-sync-key'] !== secret) {
+    if (!secret) return res.status(503).json({ error: 'ยังไม่ได้ตั้ง HR_SYNC_SECRET' });
+    const got = Buffer.from(String(req.headers['x-sync-key'] || '')), want = Buffer.from(secret);
+    if (got.length !== want.length || !require('crypto').timingSafeEqual(got, want)) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
     const db = require('../db');
@@ -218,7 +222,7 @@ router.get('/:id', requireAuth, async (req, res) => {
   try {
     const emp = await employeeService.getById(req.params.id);
     if (!emp) return res.status(404).json({ error: 'ไม่พบพนักงาน' });
-    res.json(emp);
+    res.json(stripPay(req, emp));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -285,6 +289,8 @@ router.post('/:id/rehire', requireAuth, async (req, res) => {
 // PUT /api/employee/:id — แก้ไขข้อมูลพนักงาน
 router.put('/:id', requireAuth, async (req, res) => {
   try {
+    // ไม่มีสิทธิ์เงินเดือน → ห้ามแก้เงินเดือน/บัญชีธนาคาร/เลขบัตร (ตัดทิ้งก่อนถึงโค้ดด้านล่าง)
+    if (!req.admin?.can_see_pay) PAY_FIELDS.forEach(f => { delete req.body[f]; });
     const {
       name, nickname, sex, phone_no, email, department_id, role, manager_id, salary, base_salary, deduct_absent, withhold_tax,
       bank_name, bank_branch, bank_account_no, bank_account_name,

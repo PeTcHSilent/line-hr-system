@@ -713,6 +713,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0
           <div style="display:flex;gap:8px;">
             <button class="btn btn-primary btn-sm" onclick="openAttAdd()" title="สำหรับพนักงานที่ไม่ได้เช็คอินเลย จึงไม่มีแถวในตาราง">➕ เพิ่มบันทึกเวลา</button>
             <button class="btn btn-success btn-sm" onclick="exportAttendance()" title="Export Excel รายเดือน">📊 Export Excel</button>
+            <button class="btn btn-secondary btn-sm" id="att-missing-btn" onclick="toggleAttMissing()" title="รายการที่เช็คอินแล้วแต่ไม่ได้เช็คเอาท์ (ทั้งเดือนที่เลือก)">⚠️ ลืมเช็คเอาท์</button>
             <button class="btn btn-warning btn-sm" onclick="runLateAbsentCheck()">🔍 ตรวจสาย/ขาด</button>
           </div>
         </div>
@@ -2433,6 +2434,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0
           <input type="time" id="att-edit-out">
         </div>
       </div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin:-4px 0 12px;font-size:13px;">
+        <label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+          <input type="checkbox" id="att-edit-nextday" style="width:auto;"> ออกงาน <b>วันถัดไป</b> (เลิกงานหลังเที่ยงคืน)</label>
+        <label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+          <input type="checkbox" id="att-edit-notify" style="width:auto;"> แจ้งพนักงานทาง LINE ว่า HR แก้เวลาให้แล้ว</label>
+      </div>
 
       <div class="form-group">
         <label class="form-label">หมายเหตุ (เหตุผลที่แก้)</label>
@@ -2446,6 +2453,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0
       </div>
 
       <div class="modal-footer">
+        <button class="btn btn-danger" id="att-edit-del" onclick="deleteAttRecord()" style="margin-right:auto;display:none;" title="ลบบันทึกเวลาวันนี้ทั้งแถว">🗑️ ลบ</button>
         <button class="btn btn-secondary" onclick="closeModal('att-edit-modal')">ยกเลิก</button>
         <button class="btn btn-primary" onclick="saveAttEdit()">บันทึก</button>
       </div>
@@ -2835,7 +2843,7 @@ async function loadSalesLeads(page = 0) {
          <button class="btn btn-sm" onclick="loadSalesLeads(${page+1})" ${page>=pages-1?'disabled':''}>▶</button>`
       : '';
   } catch(e) {
-    tbody.innerHTML = `<tr><td colspan="8" class="no-data">${e.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="no-data">${escBr(e.message)}</td></tr>`;
   }
 }
 
@@ -2883,7 +2891,7 @@ async function loadSalesStaff() {
       </tr>
     `).join('');
   } catch(e) {
-    tbody.innerHTML = `<tr><td colspan="4" class="no-data">${e.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="no-data">${escBr(e.message)}</td></tr>`;
   }
 }
 
@@ -3346,7 +3354,7 @@ async function loadEmployees() {
     populateBranchDropdowns();
   } catch(e) {
     console.error('[loadEmployees]', e);
-    if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="no-data" style="color:#dc2626;">❌ โหลดข้อมูลไม่สำเร็จ: ${e.message}<br><small>กรุณา refresh หน้าหรือตรวจสอบว่า server กำลังทำงาน</small></td></tr>`;
+    if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="no-data" style="color:#dc2626;">❌ โหลดข้อมูลไม่สำเร็จ: ${escBr(e.message)}<br><small>กรุณา refresh หน้าหรือตรวจสอบว่า server กำลังทำงาน</small></td></tr>`;
   }
 }
 
@@ -3829,7 +3837,7 @@ async function loadDepartments() {
     updateDeptStats(allDeptData);
     renderDeptTable(allDeptData);
   } catch(err) {
-    document.getElementById('dept-tbody').innerHTML = `<tr><td colspan="6" class="no-data" style="color:#ef4444;">ไม่สามารถโหลดข้อมูล: ${err.message}<br><small>กรุณา restart server แล้วลองใหม่</small></td></tr>`;
+    document.getElementById('dept-tbody').innerHTML = `<tr><td colspan="6" class="no-data" style="color:#ef4444;">ไม่สามารถโหลดข้อมูล: ${escBr(err.message)}<br><small>กรุณา restart server แล้วลองใหม่</small></td></tr>`;
   }
 }
 
@@ -3961,7 +3969,7 @@ async function viewDeptDetail(id, name) {
       </tr>
     `).join('');
   } catch(err) {
-    document.getElementById('dept-detail-tbody').innerHTML = `<tr><td colspan="5" class="no-data" style="color:#ef4444;">${err.message}</td></tr>`;
+    document.getElementById('dept-detail-tbody').innerHTML = `<tr><td colspan="5" class="no-data" style="color:#ef4444;">${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -4003,7 +4011,7 @@ async function loadLeaveTypes() {
       </tr>
     `).join('');
   } catch(err) {
-    tbody.innerHTML = `<tr><td colspan="7" class="no-data" style="color:#ef4444;">โหลดไม่สำเร็จ: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="no-data" style="color:#ef4444;">โหลดไม่สำเร็จ: ${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -4158,7 +4166,7 @@ async function loadAttendanceReport() {
     });
     filterArTable();
   } catch(e) {
-    tbody.innerHTML = `<tr><td colspan="11" class="no-data" style="color:#ef4444;">❌ ${e.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" class="no-data" style="color:#ef4444;">❌ ${escBr(e.message)}</td></tr>`;
   }
 }
 
@@ -4235,7 +4243,7 @@ function renderArTable() {
       <td><span style="background:#EAF3FC;color:#0F78D6;padding:2px 6px;border-radius:6px;font-size:11px;">GPS</span></td>
       <td style="text-align:right;">${distLabel}</td>
       <td>${gpsLabel}</td>
-      <td style="font-size:11px;color:#6b7280;">${r.note || '—'}</td>
+      <td style="font-size:11px;color:#6b7280;">${escBr(r.note || '—')}</td>
     </tr>`;
   }).join('');
 
@@ -4348,6 +4356,19 @@ function clearAttEmp() {
 function onAttDate()  { if (document.getElementById('att-date').value) document.getElementById('att-month').value = document.getElementById('att-date').value.slice(0, 7); loadAttendance(); }
 function onAttMonth() { document.getElementById('att-date').value = ''; loadAttendance(); }
 
+// ปุ่ม "ลืมเช็คเอาท์" — แสดงเฉพาะแถวที่มีเวลาเข้าแต่ไม่มีเวลาออก ทั้งเดือน (กด ✏️ แก้ได้ทันที)
+let attMissingOut = false;
+function toggleAttMissing() {
+  attMissingOut = !attMissingOut;
+  const b = document.getElementById('att-missing-btn');
+  b.className = 'btn btn-sm ' + (attMissingOut ? 'btn-danger' : 'btn-secondary');
+  if (attMissingOut) {
+    const d = document.getElementById('att-date');
+    if (d.value) { document.getElementById('att-month').value = d.value.slice(0, 7); d.value = ''; }
+  }
+  loadAttendance();
+}
+
 async function loadAttendance() {
   const date   = document.getElementById('att-date').value;
   const month  = document.getElementById('att-month').value;      // YYYY-MM
@@ -4359,12 +4380,13 @@ async function loadAttendance() {
   if (dept)     params.append('department_id', dept);
   if (branch)   params.append('branch_id', branch);
   if (attEmpId) params.append('employee_id', attEmpId);
+  if (attMissingOut) params.append('missing_out', '1');
 
   const TH_M = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
   const when = date ? `วันที่ ${new Date(date + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })}`
              : month ? `ทั้งเดือน ${TH_M[+month.slice(5, 7) - 1]} ${+month.slice(0, 4) + 543}` : 'ทุกช่วงเวลา';
   const who = attEmpId ? (allEmployees.find(e => e.id === attEmpId)?.name || '') : 'พนักงานทุกคน';
-  document.getElementById('att-scope').textContent = `แสดง: ${who} · ${when}`;
+  document.getElementById('att-scope').textContent = `แสดง: ${who} · ${when}` + (attMissingOut ? ' · ⚠️ เฉพาะที่ลืมเช็คเอาท์ (กด ✏️ เพื่อเติมเวลาออก)' : '');
 
   const res = await apiFetch(`${API}/api/attendance/all?${params}`);
   allAttendance = await res.json();
@@ -4467,6 +4489,9 @@ async function openAttAdd() {
   document.getElementById('att-edit-in').value   = '';
   document.getElementById('att-edit-out').value  = '';
   document.getElementById('att-edit-note').value = '';
+  document.getElementById('att-edit-nextday').checked = false;
+  document.getElementById('att-edit-notify').checked  = false;
+  document.getElementById('att-edit-del').style.display = 'none';
   openModal('att-edit-modal');
 }
 
@@ -4483,7 +4508,33 @@ function openAttEdit(rec) {
     `${rec.employee_name}${ENT(rec)}${rec.employee_code ? ' (' + rec.employee_code + ')' : ''}`;
   document.getElementById('att-edit-when').textContent =
     new Date(rec.work_date).toLocaleDateString('th-TH', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+  // เวลาออกอยู่คนละวันกับวันทำงาน (ตามเวลาไทย) = เลิกงานหลังเที่ยงคืน
+  const outDay = rec.check_out ? new Date(new Date(rec.check_out).getTime() + 7 * 3600e3).toISOString().slice(0, 10) : null;
+  document.getElementById('att-edit-nextday').checked = !!outDay && outDay > String(rec.work_date).slice(0, 10);
+  document.getElementById('att-edit-notify').checked  = false;
+  document.getElementById('att-edit-del').style.display = '';
   openModal('att-edit-modal');
+}
+
+// ลบบันทึกเวลาทั้งแถว (เช่น พนักงานกดเช็คอินผิดวัน) — ต้องมีเหตุผล บันทึกใน Audit Log
+async function deleteAttRecord() {
+  const employee_id = document.getElementById('att-edit-emp-id').value;
+  const work_date   = document.getElementById('att-edit-date').value;
+  const who = document.getElementById('att-edit-who').textContent;
+  const note = prompt(`ลบบันทึกเวลาของ ${who}\nวันที่ ${work_date}\n\nระบุเหตุผลที่ลบ:`);
+  if (note === null) return;
+  if (!note.trim()) return toast('กรุณาระบุเหตุผลที่ลบ', 'error');
+  try {
+    const res = await apiFetch(`${API}/api/attendance/manual`, {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ employee_id: Number(employee_id), work_date, note: note.trim() }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || 'ลบไม่สำเร็จ');
+    closeModal('att-edit-modal');
+    toast('🗑️ ลบบันทึกเวลาแล้ว — บันทึกใน Audit Log');
+    loadAttendance();
+  } catch (err) { toast('❌ ' + err.message, 'error'); }
 }
 
 async function saveAttEdit() {
@@ -4502,8 +4553,9 @@ async function saveAttEdit() {
   if (!employee_id) return toast(isAdd ? 'กรุณาเลือกพนักงาน' : 'ข้อมูลไม่ครบ', 'error');
   if (!work_date)   return toast('กรุณาเลือกวันที่', 'error');
   if (isAdd && !check_in && !check_out) return toast('กรุณากรอกเวลาเข้าหรือเวลาออกอย่างน้อยหนึ่งช่อง', 'error');
-  if (check_in && check_out && check_out < check_in) {
-    return toast('เวลาเช็คเอาท์ต้องอยู่หลังเวลาเช็คอิน', 'error');
+  const nextDay = document.getElementById('att-edit-nextday').checked;
+  if (check_in && check_out && check_out < check_in && !nextDay) {
+    return toast('เวลาเช็คเอาท์อยู่ก่อนเวลาเช็คอิน — ถ้าเลิกงานหลังเที่ยงคืน ให้ติ๊ก "ออกงานวันถัดไป"', 'error');
   }
 
   try {
@@ -4511,7 +4563,8 @@ async function saveAttEdit() {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       // ส่งทั้ง 3 ฟิลด์เสมอ — '' หมายถึง "ล้างค่า" ฝั่ง server รองรับไว้แล้ว
-      body: JSON.stringify({ employee_id: Number(employee_id), work_date, check_in, check_out, note }),
+      body: JSON.stringify({ employee_id: Number(employee_id), work_date, check_in, check_out, note,
+        check_out_next_day: nextDay, notify: document.getElementById('att-edit-notify').checked }),
     });
     const d = await res.json();
     if (!res.ok) throw new Error(d.error || 'บันทึกไม่สำเร็จ');
@@ -4712,7 +4765,7 @@ async function loadLeaveBalance() {
     const MONTHS = ['','มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน',
                     'กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
     resultDiv.innerHTML = `<div style="font-size:12px;color:#6b7280;margin-bottom:4px;width:100%;">
-        อายุงาน ${bal[0]?.seniority_years ?? '?'} ปี — <strong>${sel.options[sel.selectedIndex].text}</strong>
+        อายุงาน ${bal[0]?.seniority_years ?? '?'} ปี — <strong>${escBr(sel.options[sel.selectedIndex].text)}</strong>
         <span style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:10px;
                      background:#EAF3FC;color:#0B5EA8;font-weight:600;">
           ยอดคงเหลือทั้งปี พ.ศ. ${byear + 543}
@@ -4733,7 +4786,7 @@ async function loadLeaveBalance() {
                       ${MONTHS[bmon]} ${d(inMonth)} วัน</div>` : ''}
         </div>`;
       }).join('');
-  } catch(err) { resultDiv.innerHTML = `<span style="color:#ef4444;font-size:13px;">❌ ${err.message}</span>`; }
+  } catch(err) { resultDiv.innerHTML = `<span style="color:#ef4444;font-size:13px;">❌ ${escBr(err.message)}</span>`; }
 }
 
 // ---- HOLIDAYS ----
@@ -4943,13 +4996,13 @@ async function loadOT() {
         <td style="font-size:12px;">${timeRange}</td>
         <td style="font-size:12px;white-space:nowrap;">${otClockOutCell(r)}</td>
         <td style="text-align:center;font-weight:600;color:#0F78D6;">${hours}</td>
-        <td style="font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r.reason||'—'}</td>
+        <td style="font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escBr(r.reason||'—')}</td>
         <td><span class="ot-badge ot-${r.status}">${{pending:'รอ อนุมัติ',approved:'อนุมัติ',rejected:'ปฏิเสธ'}[r.status]||r.status}</span></td>
-        <td><div class="actions">${r.status==='pending'?`<button class="btn btn-primary btn-sm" onclick="approveOT(${r.id})">✓ อนุมัติ</button><button class="btn btn-danger btn-sm" onclick="rejectOT(${r.id})">✗</button>`:'—'}</div></td>
+        <td><div class="actions">${r.status==='pending'?`<button class="btn btn-primary btn-sm" onclick="approveOT(${r.id})">✓ อนุมัติ</button><button class="btn btn-danger btn-sm" onclick="rejectOT(${r.id})">✗</button>`:''}<button class="btn btn-secondary btn-sm" title="แก้วัน/เวลา หรือลบ" onclick='openOTEditModal(${r.id}, decodeURIComponent("${encodeURIComponent(JSON.stringify({ot_date:r.ot_date,start_time:(r.start_time||'').slice(0,5),end_time:(r.end_time||'').slice(0,5),total_hours:r.total_hours,ot_type:r.ot_type,reason:r.reason,status:r.status}))}"))'>✏️</button></div></td>
       </tr>`;
     }).join('');
   } catch(err) {
-    tbody.innerHTML = `<tr><td colspan="10" class="no-data" style="color:#ef4444;">${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="no-data" style="color:#ef4444;">${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -5052,7 +5105,7 @@ async function loadOTReport() {
       <td></td>
     </tr>`;
   } catch(err) {
-    tbody.innerHTML = `<tr><td colspan="7" class="no-data" style="color:#ef4444;">${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="no-data" style="color:#ef4444;">${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -5196,7 +5249,7 @@ async function loadOTMonthlyTab() {
       <tbody>${rows}</tbody>
     </table></div>`;
   } catch(err) {
-    container.innerHTML = `<div class="no-data" style="color:#ef4444;">${err.message}</div>`;
+    container.innerHTML = `<div class="no-data" style="color:#ef4444;">${escBr(err.message)}</div>`;
   }
 }
 
@@ -5268,7 +5321,7 @@ async function loadOTDailyTab() {
       <tfoot>${tfoot}</tfoot>
     </table></div>`;
   } catch(err) {
-    container.innerHTML = `<div class="no-data" style="color:#ef4444;">${err.message}</div>`;
+    container.innerHTML = `<div class="no-data" style="color:#ef4444;">${escBr(err.message)}</div>`;
   }
 }
 
@@ -5357,7 +5410,7 @@ async function loadReport() {
       <td>${r.outside_radius_days||0}</td>
     </tr>`).join('');
   } catch(err) {
-    tbody.innerHTML = `<tr><td colspan="11" class="no-data" style="color:#ef4444;">${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" class="no-data" style="color:#ef4444;">${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -5427,7 +5480,7 @@ async function loadCalendar() {
     }
     calBody.innerHTML = cells;
   } catch(err) {
-    calBody.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:20px;color:#ef4444;">${err.message}</div>`;
+    calBody.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:20px;color:#ef4444;">${escBr(err.message)}</div>`;
   }
 }
 
@@ -5483,13 +5536,13 @@ async function loadBroadcastHistory() {
     }
     tbody.innerHTML = logs.map(l => `<tr>
       <td>${new Date(l.sent_at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'})}</td>
-      <td><b>${l.title||'ประกาศ'}</b></td>
-      <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${l.message||''}</td>
+      <td><b>${escBr(l.title||'ประกาศ')}</b></td>
+      <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escBr(l.message||'')}</td>
       <td style="text-align:center;color:#059669;">${l.total_sent ?? 0}</td>
       <td style="text-align:center;color:#ef4444;">${l.total_failed ?? 0}</td>
     </tr>`).join('');
   } catch(err) {
-    tbody.innerHTML = `<tr><td colspan="5" class="no-data" style="color:#ef4444;">${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="no-data" style="color:#ef4444;">${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -5830,7 +5883,7 @@ async function loadPayroll() {
     payrollData = Array.isArray(json) ? json : (json.rows || json.data || []);
     renderPayroll();
   } catch(err) {
-    tbody.innerHTML = `<tr><td colspan="14" class="no-data" style="color:#ef4444;">${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="14" class="no-data" style="color:#ef4444;">${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -5888,7 +5941,7 @@ function renderPayroll() {
     </td>
     <td style="text-align:right;font-family:monospace;font-weight:700;color:#059669;">${fmt(r.net_income)}</td>
     <td>${statusBadge(r.status)}</td>
-    <td style="font-size:11px;color:#6b7280;">${r.notes||'—'}</td>
+    <td style="font-size:11px;color:#6b7280;">${escBr(r.notes||'—')}</td>
     <td><button class="btn btn-ghost btn-sm" title="พิมพ์สลิป" onclick="printPayslip(${r.id})">🖨️</button></td>
   </tr>`).join('');
 }
@@ -5969,7 +6022,7 @@ function printPayslip(recordId) {
     ${parseFloat(r.provident_fund||0) > 0 ? `<div class="row"><span class="row-label">กองทุนสำรองเลี้ยงชีพ</span><span class="row-value red">-${fmt(r.provident_fund)}</span></div>` : ''}
     ${parseFloat(r.tax_withholding||0) > 0 ? `<div class="row"><span class="row-label">ภาษีหัก ณ ที่จ่าย</span><span class="row-value red">-${fmt(r.tax_withholding)}</span></div>` : ''}
     ${parseFloat(r.other_deduction||0) > 0 ? `<div class="row"><span class="row-label">รายการหักอื่นๆ</span><span class="row-value red">-${fmt(r.other_deduction)}</span></div>` : ''}
-    ${r.notes ? `<div class="divider"></div><div class="row"><span class="row-label" style="color:#64748b;font-size:12px;">หมายเหตุ: ${r.notes}</span></div>` : ''}
+    ${r.notes ? `<div class="divider"></div><div class="row"><span class="row-label" style="color:#64748b;font-size:12px;">หมายเหตุ: ${escBr(r.notes)}</span></div>` : ''}
   </div>
 
   <div class="net">
@@ -6235,14 +6288,14 @@ async function loadDeductionItems() {
       tbody.innerHTML = items.map(it => `<tr>
         <td style="font-size:13px;">${DED_CAT_LABEL[it.category] || it.category}</td>
         <td class="num" style="color:#dc2626;font-weight:600;">-${fmt(it.amount)}</td>
-        <td style="font-size:12px;color:#6b7280;">${it.note || '—'}</td>
+        <td style="font-size:12px;color:#6b7280;">${escBr(it.note || '—')}</td>
         <td style="font-size:12px;color:#6b7280;">${it.created_by_name || '—'}</td>
         <td><button class="btn btn-ghost btn-sm" onclick="deleteDeductionItem(${it.id})" title="ลบ">🗑️</button></td>
       </tr>`).join('');
     }
     document.getElementById('ded-total').textContent = '฿' + fmt(d.total || 0);
   } catch(err) {
-    tbody.innerHTML = `<tr><td colspan="5" style="color:#ef4444;padding:16px;">${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" style="color:#ef4444;padding:16px;">${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -6318,7 +6371,7 @@ async function loadDocuments() {
     document.getElementById('doc-expiring').textContent = allDocuments.filter(d => d.days_left >= 0 && d.days_left <= 30).length;
     document.getElementById('doc-expired').textContent  = allDocuments.filter(d => d.days_left < 0).length;
   } catch(err) {
-    tbody.innerHTML = `<tr><td colspan="8" class="no-data" style="color:#ef4444;">โหลดไม่สำเร็จ: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="no-data" style="color:#ef4444;">โหลดไม่สำเร็จ: ${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -6345,7 +6398,7 @@ function renderDocumentTable() {
     <td style="font-size:12px;color:#6b7280;">${d.doc_number||'—'}</td>
     <td style="font-family:monospace;font-size:12px;">${fmtDate(d.expiry_date)}</td>
     <td>${statusBadge(d.days_left)}</td>
-    <td style="font-size:12px;color:#6b7280;max-width:180px;">${d.note||'—'}</td>
+    <td style="font-size:12px;color:#6b7280;max-width:180px;">${escBr(d.note||'—')}</td>
     <td><div class="actions">
       <button class="btn btn-ghost btn-sm" onclick="openEditDocument(${d.id})">แก้ไข</button>
       <button class="btn btn-danger btn-sm" onclick="confirmDeleteDocument(${d.id})">ลบ</button>
@@ -6447,7 +6500,7 @@ async function loadAssets() {
     document.getElementById('ast-available').textContent = allAssets.filter(a => a.status === 'available').length;
     document.getElementById('ast-issue').textContent     = allAssets.filter(a => a.status === 'maintenance' || a.status === 'lost').length;
   } catch(err) {
-    tbody.innerHTML = `<tr><td colspan="7" class="no-data" style="color:#ef4444;">โหลดไม่สำเร็จ: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="no-data" style="color:#ef4444;">โหลดไม่สำเร็จ: ${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -6815,7 +6868,7 @@ async function loadWarnings() {
     if (el('warn-late'))   el('warn-late').textContent   = lates;
     if (el('warn-absent')) el('warn-absent').textContent = absents;
   } catch(err) {
-    if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="no-data">⚠️ ${err.message}</td></tr>`;
+    if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="no-data">⚠️ ${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -6834,7 +6887,7 @@ function renderWarnings() {
     <td><span style="padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;background:${w.warning_type==='late'?'#fff7ed':'#fef2f2'};color:${w.warning_type==='late'?'#c2410c':'#991b1b'}">${typeLabel[w.warning_type]||w.warning_type}</span></td>
     <td>${w.warning_date ? new Date(w.warning_date).toLocaleDateString('th-TH') : '—'}</td>
     <td>${w.late_minutes ? w.late_minutes + ' นาที' : '—'}</td>
-    <td style="font-size:12px;color:#6b7280;">${w.notes||'—'}</td>
+    <td style="font-size:12px;color:#6b7280;">${escBr(w.notes||'—')}</td>
   </tr>`).join('');
 }
 
@@ -7956,7 +8009,7 @@ async function loadAdminUsers() {
       <td style="font-family:monospace;font-size:12px;">${u.line_user_id}</td>
       <td>${u.name || '—'}</td>
       <td id="au-st-${u.id}" style="font-size:12px;color:#94a3b8;">ยังไม่ได้ตรวจ</td>
-      <td style="font-size:12px;color:#64748b;">${u.note || '—'}</td>
+      <td style="font-size:12px;color:#64748b;">${escBr(u.note || '—')}</td>
       <td style="white-space:nowrap">
         <button class="btn btn-secondary btn-xs" onclick="testAdminPush(${u.id})" title="ส่งข้อความทดสอบ">📨</button>
         <button class="btn btn-secondary btn-xs" onclick="editAdminUser(${u.id},'${(u.name||'').replace(/'/g,"\\'")}','${(u.note||'').replace(/'/g,"\\'")}')">✏️</button>
@@ -8025,11 +8078,11 @@ async function runNotifyDiag() {
       el.innerHTML = a.ok
         ? `<span style="color:#16a34a;font-weight:600">✅ ส่งถึงได้</span>`
         : `<span style="color:#dc2626;font-weight:600">❌ ส่งไม่ถึง</span>
-           <div style="color:#94a3b8;font-size:11px;line-height:1.5;margin-top:2px">${a.reason || ''}</div>`;
+           <div style="color:#94a3b8;font-size:11px;line-height:1.5;margin-top:2px">${escBr(a.reason || '')}</div>`;
     });
   } catch (err) {
     box.innerHTML = `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;
-      padding:12px;color:#991b1b;font-size:13px">❌ ตรวจไม่สำเร็จ: ${err.message}</div>`;
+      padding:12px;color:#991b1b;font-size:13px">❌ ตรวจไม่สำเร็จ: ${escBr(err.message)}</div>`;
   }
 }
 
@@ -8433,7 +8486,7 @@ async function calcEmployeeQuota() {
           </tr>`).join('')}
         </tbody>
       </table>`;
-  } catch(err) { result.innerHTML = `<p style="color:#dc2626;font-size:13px;">❌ ${err.message}</p>`; }
+  } catch(err) { result.innerHTML = `<p style="color:#dc2626;font-size:13px;">❌ ${escBr(err.message)}</p>`; }
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -8579,7 +8632,7 @@ async function loadBranches() {
     populateBranchDropdowns();
   } catch(err) {
     document.getElementById('branch-tbody').innerHTML =
-      `<tr><td colspan="7" class="no-data" style="color:#ef4444;">โหลดไม่สำเร็จ: ${err.message}</td></tr>`;
+      `<tr><td colspan="7" class="no-data" style="color:#ef4444;">โหลดไม่สำเร็จ: ${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -8719,6 +8772,12 @@ function openOTEditModal(otId, dataStr) {
   document.getElementById('ot-edit-type').value        = r.ot_type || 'weekday';
   document.getElementById('ot-edit-reason').value      = r.reason  || '';
   document.getElementById('ot-edit-hours-note').textContent = 'ถ้าระบุชั่วโมงตรงนี้จะใช้ค่านี้ ไม่คำนวณจากเวลา';
+  document.getElementById('ot-edit-hours').value = '';            // เว้นว่าง = คำนวณใหม่จากเวลา (กันชั่วโมงเดิมค้างเมื่อแก้เวลา)
+  document.getElementById('ot-edit-hours').placeholder = r.total_hours != null ? `เดิม ${parseFloat(r.total_hours).toFixed(2)} ชม. — เว้นว่างเพื่อคำนวณจากเวลา` : 'เว้นว่างเพื่อคำนวณจากเวลา';
+  document.getElementById('ot-edit-note').value = '';
+  document.getElementById('ot-edit-approve').checked = false;
+  document.getElementById('ot-edit-approve-wrap').style.display = (r.status === 'pending') ? 'flex' : 'none';
+  document.getElementById('ot-edit-notify').checked = true;
 
   // Update option labels from settings inputs (populated by loadSettings on init)
   {
@@ -8743,20 +8802,49 @@ async function saveOTEdit() {
   const hours   = document.getElementById('ot-edit-hours').value;
   const otType  = document.getElementById('ot-edit-type').value;
   const reason  = document.getElementById('ot-edit-reason').value;
+  const note    = document.getElementById('ot-edit-note').value.trim();
 
   if (!id) return;
+  if (!note) return toast('กรุณาระบุเหตุผลที่แก้ไข', 'error');
   try {
-    const body = { ot_date: otDate, start_time: start, end_time: end, ot_type: otType, reason };
+    const body = { ot_date: otDate, start_time: start, end_time: end, ot_type: otType, reason, edit_note: note,
+                   approve: document.getElementById('ot-edit-approve').checked,
+                   notify:  document.getElementById('ot-edit-notify').checked };
     if (hours !== '') body.total_hours = parseFloat(hours);
 
     const res  = await apiFetch(`${API}/api/ot/${id}`, { method: 'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'เกิดข้อผิดพลาด');
 
-    toast('แก้ไข OT เรียบร้อยแล้ว');
+    toast(data.approved ? '✅ แก้ไขและอนุมัติ OT แล้ว' : 'แก้ไข OT เรียบร้อยแล้ว');
     closeModal('ot-edit-modal');
-    loadOTDailyTab(); // รีโหลด table
+    refreshOTViews();
   } catch(err) { toast(err.message, 'error'); }
+}
+
+// รีโหลดทุกหน้าที่แสดง OT (หน้าคำขอ OT + รายงานรายวัน) — แก้จากหน้าไหนก็ตรงกันทุกหน้า
+function refreshOTViews() {
+  try { if (document.getElementById('ot-tbody')) loadOT(); } catch (_) {}
+  try { if (typeof loadOTDailyTab === 'function' && (document.getElementById('otr-breakdown-daily-content')?.innerHTML || '').trim()) loadOTDailyTab(); } catch (_) {}
+}
+
+async function deleteOTAdmin() {
+  const id = document.getElementById('ot-edit-id').value;
+  if (!id) return;
+  const note = prompt('ลบคำขอ OT นี้ทิ้ง (ใช้เมื่อพนักงานส่งมาผิดทั้งรายการ)\n\nระบุเหตุผลที่ลบ:');
+  if (note === null) return;
+  if (!note.trim()) return toast('กรุณาระบุเหตุผลที่ลบ', 'error');
+  try {
+    const res = await apiFetch(`${API}/api/ot/${id}/admin`, {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note: note.trim(), notify: document.getElementById('ot-edit-notify').checked }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || 'ลบไม่สำเร็จ');
+    toast('🗑️ ลบคำขอ OT แล้ว');
+    closeModal('ot-edit-modal');
+    refreshOTViews();
+  } catch (err) { toast(err.message, 'error'); }
 }
 
 // ════════════════════════════════════════════════════════════
@@ -8873,7 +8961,7 @@ async function loadPND1() {
       <td class="num" style="color:#15803d;">${fmtTax(data.totals.net_income)}</td>
     </tr>`;
   } catch(err) {
-    tbody.innerHTML = `<tr><td colspan="13" class="no-data" style="color:#ef4444;">❌ ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="13" class="no-data" style="color:#ef4444;">❌ ${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -8928,7 +9016,7 @@ async function loadPND1K() {
       <td class="num">${fmtTax(data.totals.ytd_net)}</td>
     </tr>`;
   } catch(err) {
-    tbody.innerHTML = `<tr><td colspan="14" class="no-data" style="color:#ef4444;">❌ ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="14" class="no-data" style="color:#ef4444;">❌ ${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -9003,7 +9091,7 @@ async function loadYTD() {
         : '<tr><td colspan="9" class="no-data">ไม่มีข้อมูล</td></tr>';
     }
   } catch(err) {
-    tbody.innerHTML = `<tr><td colspan="11" class="no-data" style="color:#ef4444;">❌ ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" class="no-data" style="color:#ef4444;">❌ ${escBr(err.message)}</td></tr>`;
   }
 }
 
@@ -9523,7 +9611,7 @@ function openSalaryAdjForEmp(empId) {
 
       renderEmpSalaryTable(_empSalaryData);
     } catch(err) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#ef4444;padding:24px;">${err.message}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#ef4444;padding:24px;">${escBr(err.message)}</td></tr>`;
     }
   }
 
@@ -9702,7 +9790,7 @@ function openSalaryAdjForEmp(empId) {
           const diffLabel = (diff > 0 ? '+' : '') + fmt(diff);
           return `<tr>
             <td>${fmtDate(r.effective_date)}</td>
-            <td style="font-size:12px;">${r.note || r.adjustment_type || '—'}</td>
+            <td style="font-size:12px;">${escBr(r.note || r.adjustment_type || '—')}</td>
             <td class="num">฿${fmt(r.old_salary)}</td>
             <td class="num" style="color:${diffColor};font-weight:600;">${diffLabel}</td>
             <td class="num" style="font-weight:700;">฿${fmt(r.new_salary)}</td>
@@ -9724,7 +9812,7 @@ function openSalaryAdjForEmp(empId) {
       ].join('');
 
     } catch(err) {
-      document.getElementById('sh-tbody').innerHTML = `<tr><td colspan="5" style="color:#ef4444;padding:16px;">${err.message}</td></tr>`;
+      document.getElementById('sh-tbody').innerHTML = `<tr><td colspan="5" style="color:#ef4444;padding:16px;">${escBr(err.message)}</td></tr>`;
     }
   }
 
@@ -9768,11 +9856,23 @@ function openSalaryAdjForEmp(empId) {
         </select>
       </div>
       <div>
-        <label class="form-label">เหตุผล</label>
+        <label class="form-label">เหตุผลการทำ OT (ของพนักงาน)</label>
         <input type="text" id="ot-edit-reason" class="form-input" placeholder="เหตุผลการทำ OT">
       </div>
+      <div>
+        <label class="form-label">เหตุผลที่ HR แก้ไข *</label>
+        <input type="text" id="ot-edit-note" class="form-input" maxlength="200" placeholder="เช่น พนักงานกรอกวันผิด แจ้งทาง LINE">
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;font-size:13px;">
+        <label id="ot-edit-approve-wrap" style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+          <input type="checkbox" id="ot-edit-approve" style="width:auto;"> แก้แล้ว <b>อนุมัติเลย</b></label>
+        <label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+          <input type="checkbox" id="ot-edit-notify" style="width:auto;" checked> แจ้งพนักงานทาง LINE</label>
+      </div>
+      <div style="font-size:11.5px;color:#64748b;">เวลาสิ้นสุดน้อยกว่าเวลาเริ่ม = ทำข้ามเที่ยงคืน (เช่น 22:00–01:00 = 3 ชม.) · ทุกการแก้ไขบันทึกใน Audit Log</div>
     </div>
     <div class="modal-footer">
+      <button class="btn btn-danger" onclick="deleteOTAdmin()" style="margin-right:auto;" title="ลบคำขอ OT นี้ทิ้ง">🗑️ ลบ</button>
       <button class="btn btn-secondary" onclick="closeModal('ot-edit-modal')">ยกเลิก</button>
       <button class="btn btn-primary" onclick="saveOTEdit()">💾 บันทึก</button>
     </div>

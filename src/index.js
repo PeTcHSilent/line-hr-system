@@ -22,6 +22,21 @@ app.post('/webhook', line.middleware(lineConfig), (req, res) => {
     .catch(err => console.error('Webhook error:', err));
 });
 
+// ---- Security headers ----
+//   ❗ เดิมไม่มีเลย (ระบบ Sales ใช้ helmet อยู่แล้ว) — ใส่ชุดพื้นฐานที่ไม่กระทบหน้า LIFF/แอดมิน
+//   ยังไม่ใส่ Content-Security-Policy เต็มรูปแบบ เพราะหน้าแอดมินใช้สคริปต์จาก CDN หลายตัว ต้องทดสอบก่อน
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');                         // กันเว็บอื่นเอาหน้าเราไปซ้อนหลอกให้กด
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (req.secure || req.get('x-forwarded-proto') === 'https')
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  res.removeHeader('X-Powered-By');
+  next();
+});
+app.disable('x-powered-by');
+
 // ---- Static Files (LIFF) ----
 app.use(express.static(require('path').join(__dirname, '../public'), {
   etag: false,

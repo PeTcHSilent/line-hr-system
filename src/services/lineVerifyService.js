@@ -157,8 +157,10 @@ async function resolveLineUser(req, res, next) {
 
     // ❗ จุดสำคัญ: ทับค่าที่ client ส่งมา ไม่ว่าจะส่งมาเป็นอะไร
     //    ถ้ามีคนแก้ line_user_id ใน DevTools ค่านั้นจะถูกโยนทิ้งที่นี่
-    if (req.query && 'line_user_id' in req.query) req.query.line_user_id = userId;
-    if (req.body  && typeof req.body === 'object')  req.body.line_user_id  = userId;
+    //    ❗ ต้องทับทุกชื่อที่ handler อ่าน — บาง handler อ่าน lineUserId (camelCase) ด้วย
+    //      เดิมทับแค่ line_user_id → ส่ง token ของตัวเอง + lineUserId=คนอื่น ก็สวมรอยได้
+    if (req.query) { req.query.line_user_id = userId; req.query.lineUserId = userId; }
+    if (req.body && typeof req.body === 'object') { req.body.line_user_id = userId; req.body.lineUserId = userId; }
 
     req.lineUserId   = userId;
     req.lineProfile  = { name, picture };
@@ -169,11 +171,13 @@ async function resolveLineUser(req, res, next) {
   }
 }
 
-/** เวอร์ชันบังคับเสมอ — ใช้กับ endpoint ที่อ่อนไหวเป็นพิเศษ เช่น สลิปเงินเดือน */
+/**
+ * เวอร์ชันบังคับเสมอ — ใช้กับ endpoint ที่อ่อนไหวเป็นพิเศษ (สลิปเงินเดือน, เบิกเงินของตัวเอง)
+ * ❗ เดิมยังผ่อนผันเมื่อไม่ได้ตั้ง LIFF_REQUIRE_ID_TOKEN — ใครรู้ LINE User ID ของเพื่อน
+ *   (ไม่ใช่ความลับ) ก็เปิดสลิปเงินเดือนของเพื่อนได้ ตอนนี้ไม่มี ID Token = ปฏิเสธทุกกรณี
+ */
 async function requireLineUser(req, res, next) {
-  const token = readToken(req);
-  if (!token) {
-    if (!isStrict()) { warnUnverified(req); return resolveLineUser(req, res, next); }
+  if (!readToken(req)) {
     return res.status(401).json({ error: 'กรุณาเปิดหน้านี้จากเมนูในแอป LINE เพื่อยืนยันตัวตน' });
   }
   return resolveLineUser(req, res, next);

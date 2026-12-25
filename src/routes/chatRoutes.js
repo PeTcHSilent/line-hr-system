@@ -23,7 +23,7 @@ const router = express.Router();
 // ไฟล์แนบส่งมาแบบ base64 ใน JSON (10MB → ~13.4MB) — router นี้ต้อง mount ก่อน express.json() ตัวกลาง
 router.use(express.json({ limit: '15mb' }));
 
-const ADMIN_SECRET = process.env.JWT_SECRET || 'hr-system-secret-change-me';
+const ADMIN_SECRET = require('../utils/jwtSecret')();   // ไม่มีค่า fallback ที่เดาได้
 // ช่วงแรกเปิดใช้ผ่านเว็บอย่างเดียว (ระบบ Sales / Admin HR)
 //   เปิดทาง LINE (LIFF + แจ้งเตือนประกาศทาง LINE) ภายหลังได้ด้วย env CHAT_LINE_ENABLED=1
 const LINE_ENABLED = /^(1|true|yes)$/i.test(process.env.CHAT_LINE_ENABLED || '');
@@ -182,8 +182,9 @@ router.get('/messages/:id/readers', wrap(async (req, res) => {
 
 router.get('/files/:id', wrap(async (req, res) => {
   const a = await chat.getAttachment(req.actor, parseInt(req.params.id));
-  const inline = /^image\//.test(a.mime) || a.mime === 'application/pdf';
-  res.setHeader('Content-Type', a.mime);
+  // ❗ ไฟล์ SVG/HTML ที่มีสคริปต์ ห้ามเปิดบนโดเมนเรา (ขโมย token แอดมินได้) — ดู utils/safeFile.js
+  const inline = require('../utils/safeFile').isInlineSafe(a.mime);
+  require('../utils/safeFile').setSafeFileHeaders(res, a.mime, { filename: a.filename });
   res.setHeader('Content-Length', a.size_bytes);
   res.setHeader('Cache-Control', 'private, max-age=86400');
   res.setHeader('X-Content-Type-Options', 'nosniff');

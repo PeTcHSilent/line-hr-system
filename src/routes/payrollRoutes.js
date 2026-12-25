@@ -7,7 +7,7 @@ const { todayTH } = require('../utils/thaiDate');
 const employeeService   = require('../services/employeeService');
 const audit             = require('../services/auditService');
 const { requireAuth }   = require('../middleware/authMiddleware');
-const { resolveLineUser } = require('../services/lineVerifyService');
+const { resolveLineUser, requireLineUser } = require('../services/lineVerifyService');
 
 // GET /api/payroll?year=&month=  — ดึง payroll records ทั้งเดือน (admin)
 router.get('/', requireAuth, async (req, res) => {
@@ -62,7 +62,7 @@ router.get('/payslip', requireAuth, async (req, res) => {
 });
 
 // GET /api/payroll/my-payslip?line_user_id=&year=&month=  — LIFF (ไม่ต้อง auth)
-router.get('/my-payslip', resolveLineUser, async (req, res) => {
+router.get('/my-payslip', requireLineUser, async (req, res) => {
   try {
     const { line_user_id, year, month } = req.query;
     if (!line_user_id) return res.status(400).json({ error: 'ต้องระบุ line_user_id' });

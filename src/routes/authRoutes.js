@@ -5,9 +5,42 @@ const bcrypt  = require('bcryptjs');
 const db      = require('../db');
 const audit   = require('../services/auditService');
 
-const JWT_SECRET  = process.env.JWT_SECRET  || 'hr-system-secret-change-me';
+const JWT_SECRET  = require('../utils/jwtSecret')();   // ไม่มีค่า fallback ที่เดาได้ (ดู utils/jwtSecret.js)
 const ADMIN_USER  = process.env.ADMIN_USER  || 'admin';
 const ADMIN_PASS  = process.env.ADMIN_PASS  || 'admin1234';
+
+// ── กันเดารหัสผ่าน ────────────────────────────────────────────
+//   ผิด 5 ครั้งใน 15 นาที (ต่อ IP+ชื่อผู้ใช้) หรือ 20 ครั้ง (ต่อ IP) → พัก 15 นาที
+//   ❗ เดิมไม่มีเลย — ยิงเดารหัส Master Admin ได้ไม่จำกัด
+const WINDOW_MS = 15 * 60 * 1000, fails = new Map();
+const keyOf = (req, u) => [`${req.ip}|${String(u || '').toLowerCase()}`, `${req.ip}|*`];
+function tooMany(req, u) {
+  const now = Date.now();
+  return keyOf(req, u).some((k, i) => {
+    const f = fails.get(k);
+    if (!f || now - f.first > WINDOW_MS) return false;
+    return f.n >= (i === 0 ? 5 : 20);
+  });
+}
+function recordFail(req, u) {
+  const now = Date.now();
+  for (const k of keyOf(req, u)) {
+    const f = fails.get(k);
+    fails.set(k, !f || now - f.first > WINDOW_MS ? { n: 1, first: now } : { n: f.n + 1, first: f.first });
+  }
+  if (fails.size > 5000) fails.clear();
+}
+
+// ❗ เปลี่ยนรหัส Master / ผูก-ยกเลิก LINE แอดมิน = Master Admin เท่านั้น
+//   เดิม token อะไรก็ได้ (รวม Sub-Admin) — Sub-Admin ผูก LINE ตัวเองเป็นแอดมิน
+//   แล้วได้รับการ์ดอนุมัติ OT/ลา และกดอนุมัติได้เอง
+function masterOnly(auth, res) {
+  let d;
+  try { d = jwt.verify(String(auth).slice(7), JWT_SECRET); }
+  catch { res.status(401).json({ error: 'Token ไม่ถูกต้อง' }); return false; }
+  if (d.role !== 'admin' || d.is_master === false) { res.status(403).json({ error: 'เฉพาะ Master Admin เท่านั้น' }); return false; }
+  return true;
+}
 
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
@@ -15,6 +48,10 @@ router.post('/login', async (req, res) => {
     const { username, password } = req.body;
     if (!username || !password)
       return res.status(400).json({ error: 'กรุณากรอก username และ password' });
+    if (tooMany(req, username))
+      return res.status(429).json({ error: 'ใส่รหัสผิดหลายครั้ง — กรุณารอ 15 นาทีแล้วลองใหม่' });
+    const _json = res.json.bind(res);
+    res.json = (body) => { if (res.statusCode === 401) recordFail(req, username); return _json(body); };
 
     // ── ตรวจ Master Admin ─────────────────────────────────────
     if (username === ADMIN_USER) {
@@ -24,6 +61,11 @@ router.post('/login', async (req, res) => {
         if (stored.rows[0]?.value) currentPass = stored.rows[0].value;
       } catch {}
 
+      // ❗ รหัสเริ่มต้นจากโค้ด (admin1234) ห้ามใช้เข้าระบบจริง — ใครก็รู้
+      if (currentPass === 'admin1234') {
+        console.error('[auth] ❌ ปฏิเสธการเข้าระบบด้วยรหัสผ่านเริ่มต้น — ตั้ง ADMIN_PASS ใน Railway');
+        return res.status(403).json({ error: 'ยังใช้รหัสผ่านเริ่มต้นอยู่ — ตั้งค่า ADMIN_PASS ใน Railway ก่อนเข้าใช้งาน' });
+      }
       const isValid = currentPass.startsWith('$2')
         ? await bcrypt.compare(password, currentPass)
         : password === currentPass;
@@ -106,7 +148,7 @@ router.post('/change-password', async (req, res) => {
     // ตรวจ JWT
     const auth = req.headers['authorization'];
     if (!auth || !auth.startsWith('Bearer ')) return res.status(401).json({ error: 'Unauthorized' });
-    try { jwt.verify(auth.slice(7), JWT_SECRET); } catch { return res.status(401).json({ error: 'Token ไม่ถูกต้อง' }); }
+    if (!masterOnly(auth, res)) return;
 
     const { old_password, new_password } = req.body;
     if (!old_password || !new_password) return res.status(400).json({ error: 'กรุณากรอกข้อมูลให้ครบ' });
@@ -141,7 +183,7 @@ router.post('/line-link-code', async (req, res) => {
   try {
     const auth = req.headers['authorization'];
     if (!auth?.startsWith('Bearer ')) return res.status(401).json({ error: 'Unauthorized' });
-    try { jwt.verify(auth.slice(7), JWT_SECRET); } catch { return res.status(401).json({ error: 'Token ไม่ถูกต้อง' }); }
+    if (!masterOnly(auth, res)) return;
 
     // สร้าง 6-digit code + expiry 10 นาที
     const code = Math.floor(100000 + Math.random() * 900000).toString();
@@ -184,7 +226,7 @@ router.get('/line-status', async (req, res) => {
   try {
     const auth = req.headers['authorization'];
     if (!auth?.startsWith('Bearer ')) return res.status(401).json({ error: 'Unauthorized' });
-    try { jwt.verify(auth.slice(7), JWT_SECRET); } catch { return res.status(401).json({ error: 'Token ไม่ถูกต้อง' }); }
+    if (!masterOnly(auth, res)) return;
 
     await ensureAdminLineTable();
     const r = await db.query(
@@ -199,7 +241,7 @@ router.delete('/line-unlink', async (req, res) => {
   try {
     const auth = req.headers['authorization'];
     if (!auth?.startsWith('Bearer ')) return res.status(401).json({ error: 'Unauthorized' });
-    try { jwt.verify(auth.slice(7), JWT_SECRET); } catch { return res.status(401).json({ error: 'Token ไม่ถูกต้อง' }); }
+    if (!masterOnly(auth, res)) return;
 
     const lineUserId = req.body?.line_user_id || req.query?.line_user_id;
     if (!lineUserId) return res.status(400).json({ error: 'กรุณาระบุ line_user_id ที่ต้องการยกเลิก' });
