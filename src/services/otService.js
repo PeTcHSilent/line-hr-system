@@ -39,13 +39,24 @@ async function getAllOT({ year, month, departmentId, status, employeeId, branchI
   return result.rows;
 }
 
+/**
+ * ชั่วโมง OT จากเวลาเริ่ม-สิ้นสุด (HH:MM)
+ * ❗ สิ้นสุดน้อยกว่า/เท่ากับเริ่ม = ข้ามเที่ยงคืน (เช่น 22:00–01:00 = 3 ชม.)
+ *   เดิมคิดเป็นติดลบแล้ว error — ทั้งที่หน้า LINE คำนวณแบบข้ามคืนให้พนักงานเห็นอยู่แล้ว
+ */
+function otHours(start, end) {
+  const m = v => { const [h, mi] = String(v || '').slice(0, 5).split(':').map(Number); return h * 60 + mi; };
+  let mins = m(end) - m(start);
+  if (!Number.isFinite(mins)) return NaN;
+  if (mins <= 0) mins += 24 * 60;
+  return parseFloat((mins / 60).toFixed(2));
+}
+
 async function createOT({ employeeId, otDate, startTime, endTime, reason }) {
   if (!otDate || !startTime || !endTime || !reason)
     throw new Error('กรุณากรอกข้อมูลให้ครบ (วันที่, เวลา, เหตุผล)');
-  const [sh, sm] = startTime.split(':').map(Number);
-  const [eh, em] = endTime.split(':').map(Number);
-  const totalHours = parseFloat(((eh * 60 + em - sh * 60 - sm) / 60).toFixed(2));
-  if (totalHours <= 0) throw new Error('เวลาสิ้นสุดต้องหลังจากเวลาเริ่มต้น');
+  const totalHours = otHours(startTime, endTime);
+  if (!(totalHours > 0)) throw new Error('เวลาสิ้นสุดต้องหลังจากเวลาเริ่มต้น');
   const settingsService = require('./settingsService');
   const otType = await settingsService.getOTType(otDate);
   const result = await db.query(
@@ -209,12 +220,14 @@ async function updateOTRecord(id, { otDate, startTime, endTime, totalHours, otTy
   const existing = await db.query('SELECT * FROM ot_records WHERE id = $1', [id]);
   if (!existing.rows[0]) throw new Error('ไม่พบ OT record');
   let computedHours = totalHours != null ? parseFloat(totalHours) : null;
-  if (computedHours == null && startTime && endTime) {
-    const [sh, sm] = startTime.split(':').map(Number);
-    const [eh, em] = endTime.split(':').map(Number);
-    computedHours = parseFloat(((eh * 60 + em - sh * 60 - sm) / 60).toFixed(2));
-    if (computedHours <= 0) throw new Error('เวลาสิ้นสุดต้องหลังเวลาเริ่มต้น');
+  if (computedHours == null && (startTime || endTime)) {
+    // แก้แค่ฝั่งเดียว → คำนวณกับเวลาเดิมอีกฝั่ง
+    const st = startTime || String(existing.rows[0].start_time).slice(0, 5);
+    const en = endTime   || String(existing.rows[0].end_time).slice(0, 5);
+    computedHours = otHours(st, en);
+    if (!(computedHours > 0)) throw new Error('เวลาสิ้นสุดต้องหลังเวลาเริ่มต้น');
   }
+  if (computedHours != null && (computedHours <= 0 || computedHours > 24)) throw new Error('ชั่วโมง OT ต้องมากกว่า 0 และไม่เกิน 24');
   const r         = existing.rows[0];
   const newDate   = otDate     !== undefined ? otDate     : r.ot_date;
   const newStart  = startTime  !== undefined ? startTime  : r.start_time;
@@ -316,5 +329,5 @@ async function attendanceVsOT({ employeeId, otDate, startTime, endTime }) {
 module.exports = {
   getAllOT, createOT, updateOTStatus, deleteOT, getOTSummary,
   getOTReportPerEmployee, getOTMonthlyBreakdown, getOTDailyRecords, updateOTRecord,
-  attendanceVsOT, ATT_COLS, ATT_JOIN,
+  attendanceVsOT, ATT_COLS, ATT_JOIN, otHours,
 };

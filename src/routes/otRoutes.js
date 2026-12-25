@@ -271,19 +271,89 @@ router.patch('/:id/reject', requireAuth, async (req, res) => {
   } catch (err) { res.status(400).json({ error: err.message }); }
 });
 
+// ── ส่งข้อความหาพนักงานเมื่อ HR แก้/ลบรายการของเขา (เลือกได้จากหน้าแอดมิน) ──
+async function notifyEmployee(employeeId, text) {
+  try {
+    const db = require('../db');
+    const e = (await db.query('SELECT line_user_id FROM employees WHERE id=$1', [employeeId])).rows[0];
+    if (e?.line_user_id) await pushService.pushTo([e.line_user_id], [{ type: 'text', text }], 'HR แก้ไข OT');
+  } catch (err) { console.error('[ot] notifyEmployee:', err.message); }
+}
+const fmtD = d => { const s = String(d || '').slice(0, 10); const [y, m, dd] = s.split('-'); return y ? `${+dd}/${+m}/${+y + 543}` : '—'; };
+const fmtT = t => String(t || '').slice(0, 5) || '—';
+
 // PATCH /api/ot/:id  — Admin แก้ไขรายละเอียด OT record
+//   body เพิ่ม: edit_note (เหตุผลที่แก้ — บันทึกใน audit), approve (true = รายการรออนุมัติ แก้แล้วอนุมัติเลย),
+//               notify (true = ส่ง LINE แจ้งพนักงาน)
 router.patch('/:id', requireAuth, async (req, res) => {
   try {
-    const { ot_date, start_time, end_time, total_hours, ot_type, reason } = req.body;
-    const updated = await otService.updateOTRecord(parseInt(req.params.id), {
+    const db = require('../db');
+    const id = parseInt(req.params.id);
+    const { ot_date, start_time, end_time, total_hours, ot_type, reason, edit_note, approve, notify } = req.body;
+    if (ot_date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(ot_date || '')) return res.status(400).json({ error: 'วันที่ไม่ถูกต้อง' });
+    for (const t of [start_time, end_time]) if (t !== undefined && !/^\d{2}:\d{2}/.test(t || '')) return res.status(400).json({ error: 'รูปแบบเวลาต้องเป็น HH:MM' });
+
+    const before = (await db.query(
+      `SELECT o.*, e.name AS employee_name FROM ot_records o JOIN employees e ON e.id = o.employee_id WHERE o.id=$1`, [id])).rows[0];
+    if (!before) return res.status(404).json({ error: 'ไม่พบรายการ OT' });
+
+    const updated = await otService.updateOTRecord(id, {
       otDate:     ot_date,
       startTime:  start_time,
       endTime:    end_time,
-      totalHours: total_hours != null ? parseFloat(total_hours) : undefined,
+      totalHours: total_hours != null && total_hours !== '' ? parseFloat(total_hours) : undefined,
       otType:     ot_type,
       reason,
     });
-    res.json({ success: true, ot: updated, message: 'แก้ไข OT สำเร็จ' });
+
+    let approvedNow = false;
+    if (approve && before.status === 'pending') {
+      await otService.updateOTStatus(id, 'approved', req.body.approved_by_id);
+      approvedNow = true;
+    }
+
+    const actor = req.admin.display_name || req.admin.username;
+    const desc = `แก้ไข OT: ${before.employee_name} — ` +
+      `${fmtD(before.ot_date)} ${fmtT(before.start_time)}–${fmtT(before.end_time)} (${before.total_hours} ชม.) → ` +
+      `${fmtD(updated.ot_date)} ${fmtT(updated.start_time)}–${fmtT(updated.end_time)} (${updated.total_hours} ชม.)` +
+      (approvedNow ? ' + อนุมัติ' : '') + (edit_note ? ` · เหตุผล: ${String(edit_note).slice(0, 200)}` : '');
+    audit.log({
+      actorName: actor, actorRole: req.admin.role, action: 'edit_ot', targetType: 'ot', targetId: id,
+      description: desc,
+      meta: { employee_id: before.employee_id, employee_name: before.employee_name, edit_note: edit_note || null, approved_now: approvedNow,
+              before: { ot_date: before.ot_date, start_time: before.start_time, end_time: before.end_time, total_hours: before.total_hours, ot_type: before.ot_type, reason: before.reason, status: before.status },
+              after:  { ot_date: updated.ot_date, start_time: updated.start_time, end_time: updated.end_time, total_hours: updated.total_hours, ot_type: updated.ot_type, reason: updated.reason } },
+    });
+    if (notify) notifyEmployee(before.employee_id,
+      `📝 HR แก้ไขคำขอ OT ของคุณ\n` +
+      `เดิม: ${fmtD(before.ot_date)} ${fmtT(before.start_time)}–${fmtT(before.end_time)} (${before.total_hours} ชม.)\n` +
+      `ใหม่: ${fmtD(updated.ot_date)} ${fmtT(updated.start_time)}–${fmtT(updated.end_time)} (${updated.total_hours} ชม.)` +
+      (approvedNow ? '\n✅ อนุมัติแล้ว' : '') + (edit_note ? `\nหมายเหตุ: ${String(edit_note).slice(0, 200)}` : ''));
+
+    res.json({ success: true, ot: updated, approved: approvedNow, message: approvedNow ? 'แก้ไขและอนุมัติ OT สำเร็จ' : 'แก้ไข OT สำเร็จ' });
+  } catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+// DELETE /api/ot/:id/admin — HR ลบรายการ OT ที่ส่งมาผิด (ทุกสถานะ) พร้อมเหตุผล
+router.delete('/:id/admin', requireAuth, async (req, res) => {
+  try {
+    const db = require('../db');
+    const id = parseInt(req.params.id);
+    const note = String(req.body?.note || req.query.note || '').trim();
+    if (!note) return res.status(400).json({ error: 'กรุณาระบุเหตุผลที่ลบ' });
+    const r = (await db.query(
+      `DELETE FROM ot_records o USING employees e WHERE o.id=$1 AND e.id=o.employee_id
+       RETURNING o.*, e.name AS employee_name`, [id])).rows[0];
+    if (!r) return res.status(404).json({ error: 'ไม่พบรายการ OT' });
+    audit.log({
+      actorName: req.admin.display_name || req.admin.username, actorRole: req.admin.role,
+      action: 'delete_ot', targetType: 'ot', targetId: id,
+      description: `ลบ OT: ${r.employee_name} — ${fmtD(r.ot_date)} ${fmtT(r.start_time)}–${fmtT(r.end_time)} (${r.total_hours} ชม., ${r.status}) · เหตุผล: ${note.slice(0, 200)}`,
+      meta: { deleted: r, note },
+    });
+    if (req.body?.notify || req.query.notify === '1') notifyEmployee(r.employee_id,
+      `🗑️ HR ลบคำขอ OT ของคุณ: ${fmtD(r.ot_date)} ${fmtT(r.start_time)}–${fmtT(r.end_time)}\nเหตุผล: ${note.slice(0, 200)}`);
+    res.json({ success: true, message: 'ลบรายการ OT แล้ว' });
   } catch (err) { res.status(400).json({ error: err.message }); }
 });
 

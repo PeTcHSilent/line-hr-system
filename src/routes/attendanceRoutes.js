@@ -26,7 +26,7 @@ const audit = require('../services/auditService');
  */
 router.put('/manual', requireAuth, async (req, res) => {
   try {
-    const { employee_id, work_date, check_in, check_out, note } = req.body;
+    const { employee_id, work_date, check_in, check_out, note, check_out_next_day, notify } = req.body;
 
     if (!employee_id || !work_date) {
       return res.status(400).json({ error: 'ต้องระบุ employee_id และ work_date' });
@@ -39,17 +39,20 @@ router.put('/manual', requireAuth, async (req, res) => {
     if (!emp) return res.status(404).json({ error: 'ไม่พบพนักงาน' });
 
     // '' = ล้างค่า, undefined/null = ไม่แตะของเดิม
-    const toTimestamp = (v) => {
+    // ❗ กะที่เลิกหลังเที่ยงคืน (เช่น เข้า 16:00 ออก 01:30) — เวลาออกเป็นของ "วันถัดไป"
+    //   เดิมบังคับให้เวลาออกอยู่วันเดียวกับวันทำงาน จึงบันทึกไม่ได้เลย
+    const nextDay = (() => { const d = new Date(work_date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); })();
+    const toTimestamp = (v, day = work_date) => {
       if (v === undefined || v === null) return undefined;
       if (v === '') return null;
       if (!/^\d{2}:\d{2}$/.test(v)) throw new Error(`รูปแบบเวลาต้องเป็น HH:MM (ได้รับ "${v}")`);
-      return `${work_date} ${v}:00`;
+      return `${day} ${v}:00`;
     };
 
     let inTs, outTs;
     try {
       inTs  = toTimestamp(check_in);
-      outTs = toTimestamp(check_out);
+      outTs = toTimestamp(check_out, check_out_next_day ? nextDay : work_date);
     } catch (e) { return res.status(400).json({ error: e.message }); }
 
     if (inTs === undefined && outTs === undefined && note === undefined) {
@@ -57,7 +60,7 @@ router.put('/manual', requireAuth, async (req, res) => {
     }
     // เช็คเอาท์ก่อนเช็คอินไม่สมเหตุสมผล — กันไว้ตั้งแต่ตรงนี้
     if (inTs && outTs && outTs < inTs) {
-      return res.status(400).json({ error: 'เวลาเช็คเอาท์ต้องอยู่หลังเวลาเช็คอิน' });
+      return res.status(400).json({ error: 'เวลาเช็คเอาท์ต้องอยู่หลังเวลาเช็คอิน — ถ้าเลิกงานหลังเที่ยงคืน ให้ติ๊ก "ออกงานวันถัดไป"' });
     }
 
     const before = await db.query(
@@ -120,11 +123,40 @@ router.put('/manual', requireAuth, async (req, res) => {
       },
     });
 
+    if (notify && emp.line_user_id) {
+      require('../services/pushService').pushTo([emp.line_user_id], [{ type: 'text', text:
+        `🕐 HR ${prev ? 'แก้ไข' : 'เพิ่ม'}เวลาเข้า-ออกงานของคุณ\nวันที่ ${work_date.split('-').reverse().map((x, i) => i === 2 ? +x + 543 : +x).join('/')}\n` +
+        `เข้า ${fmt(r.rows[0].check_in)} · ออก ${fmt(r.rows[0].check_out)}` + (note ? `\nหมายเหตุ: ${String(note).slice(0, 200)}` : '') }],
+        'HR แก้เวลา').catch(() => {});
+    }
+
     res.json({ success: true, record: r.rows[0], created: !prev });
   } catch (err) {
     console.error('Attendance manual edit error:', err);
     res.status(500).json({ error: err.message });
   }
+});
+
+// DELETE /api/attendance/manual  body: { employee_id, work_date, note }
+// HR ลบบันทึกเวลาที่ผิด (เช่น พนักงานกดเช็คอินผิดวัน) — ต้องมีเหตุผล + บันทึก audit
+router.delete('/manual', requireAuth, async (req, res) => {
+  try {
+    const { employee_id, work_date } = req.body || {};
+    const note = String(req.body?.note || '').trim();
+    if (!employee_id || !/^\d{4}-\d{2}-\d{2}$/.test(work_date || '')) return res.status(400).json({ error: 'ต้องระบุพนักงานและวันที่' });
+    if (!note) return res.status(400).json({ error: 'กรุณาระบุเหตุผลที่ลบ' });
+    const emp = await employeeService.getById(employee_id);
+    const r = (await db.query('DELETE FROM attendance WHERE employee_id=$1 AND work_date=$2 RETURNING *', [employee_id, work_date])).rows[0];
+    if (!r) return res.status(404).json({ error: 'ไม่พบบันทึกเวลาวันนี้' });
+    const fmt = v => v ? new Date(v).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }) : '—';
+    audit.log({
+      actorName: req.admin.display_name || req.admin.username, actorRole: req.admin.role,
+      action: 'delete_attendance', targetType: 'attendance', targetId: r.id,
+      description: `ลบบันทึกเวลา: ${emp?.name || employee_id} วันที่ ${work_date} (เข้า ${fmt(r.check_in)}, ออก ${fmt(r.check_out)}) · เหตุผล: ${note.slice(0, 200)}`,
+      meta: { deleted: r, note },
+    });
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/attendance/checkin
@@ -220,8 +252,9 @@ router.get('/history', resolveLineUser, async (req, res) => {
 // ประวัติทั้งหมด — Admin ใช้
 router.get('/all', requireAuth, async (req, res) => {
   try {
-    const { date, month, year, department_id, employee_id, branch_id } = req.query;
+    const { date, month, year, department_id, employee_id, branch_id, missing_out } = req.query;
     const data = await attendanceService.getAllAttendance({
+      missingOut:   missing_out === '1',
       date:         date         || null,
       month:        month        ? parseInt(month)        : null,
       year:         year         ? parseInt(year)         : null,

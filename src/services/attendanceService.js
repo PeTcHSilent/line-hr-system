@@ -272,10 +272,12 @@ async function getAttendanceMonth(employeeId, year, month) {
  * ดึงข้อมูล Attendance ทั้งหมด (สำหรับ Admin)
  * รองรับ filter: date, departmentId, employeeId
  */
-async function getAllAttendance({ date, departmentId, employeeId, month, year, branchId } = {}) {
+async function getAllAttendance({ date, departmentId, employeeId, month, year, branchId, missingOut } = {}) {
   const conditions = [];
   const values = [];
   let idx = 1;
+  // ลืมเช็คเอาท์ = มีเวลาเข้า ไม่มีเวลาออก และไม่ใช่วันนี้ (วันนี้อาจยังทำงานอยู่)
+  if (missingOut) conditions.push(`a.check_in IS NOT NULL AND a.check_out IS NULL AND a.work_date < (NOW() AT TIME ZONE 'Asia/Bangkok')::date`);
 
   if (date)         { conditions.push(`a.work_date = $${idx++}`);                    values.push(date); }
   if (month)        { conditions.push(`EXTRACT(MONTH FROM a.work_date) = $${idx++}`); values.push(month); }
