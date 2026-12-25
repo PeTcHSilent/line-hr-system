@@ -283,13 +283,17 @@ const fmtD = d => { const s = String(d || '').slice(0, 10); const [y, m, dd] = s
 const fmtT = t => String(t || '').slice(0, 5) || '—';
 
 // PATCH /api/ot/:id  — Admin แก้ไขรายละเอียด OT record
-//   body เพิ่ม: edit_note (เหตุผลที่แก้ — บันทึกใน audit), approve (true = รายการรออนุมัติ แก้แล้วอนุมัติเลย),
-//               notify (true = ส่ง LINE แจ้งพนักงาน)
+//   body เพิ่ม: edit_note (เหตุผลที่แก้ — บันทึกใน audit)
+//               status  ('approved' | 'rejected' | 'pending') — เปลี่ยนสถานะได้ทุกสถานะ เช่น ปฏิเสธไปแล้ว → อนุมัติ
+//               approve (true = เหมือน status:'approved' — คงไว้ให้หน้าเก่า)
+//               notify  (true = ส่ง LINE แจ้งพนักงาน)
 router.patch('/:id', requireAuth, async (req, res) => {
   try {
     const db = require('../db');
     const id = parseInt(req.params.id);
     const { ot_date, start_time, end_time, total_hours, ot_type, reason, edit_note, approve, notify } = req.body;
+    const wantStatus = req.body.status || (approve ? 'approved' : null);
+    if (wantStatus && !['approved', 'rejected', 'pending'].includes(wantStatus)) return res.status(400).json({ error: 'สถานะไม่ถูกต้อง' });
     if (ot_date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(ot_date || '')) return res.status(400).json({ error: 'วันที่ไม่ถูกต้อง' });
     for (const t of [start_time, end_time]) if (t !== undefined && !/^\d{2}:\d{2}/.test(t || '')) return res.status(400).json({ error: 'รูปแบบเวลาต้องเป็น HH:MM' });
 
@@ -306,21 +310,25 @@ router.patch('/:id', requireAuth, async (req, res) => {
       reason,
     });
 
-    let approvedNow = false;
-    if (approve && before.status === 'pending') {
-      await otService.updateOTStatus(id, 'approved', req.body.approved_by_id);
-      approvedNow = true;
+    let approvedNow = false, statusChanged = null;
+    if (wantStatus && wantStatus !== before.status) {
+      if (!String(edit_note || '').trim()) return res.status(400).json({ error: 'เปลี่ยนสถานะต้องระบุเหตุผล' });
+      await otService.overrideOTStatus(id, wantStatus, req.body.approved_by_id);
+      statusChanged = wantStatus;
+      approvedNow = wantStatus === 'approved';
     }
+    const ST = { approved: 'อนุมัติ', rejected: 'ไม่อนุมัติ', pending: 'รอพิจารณา' };
 
     const actor = req.admin.display_name || req.admin.username;
     const desc = `แก้ไข OT: ${before.employee_name} — ` +
       `${fmtD(before.ot_date)} ${fmtT(before.start_time)}–${fmtT(before.end_time)} (${before.total_hours} ชม.) → ` +
       `${fmtD(updated.ot_date)} ${fmtT(updated.start_time)}–${fmtT(updated.end_time)} (${updated.total_hours} ชม.)` +
-      (approvedNow ? ' + อนุมัติ' : '') + (edit_note ? ` · เหตุผล: ${String(edit_note).slice(0, 200)}` : '');
+      (statusChanged ? ` · สถานะ ${ST[before.status] || before.status} → ${ST[statusChanged]}` : '') +
+      (edit_note ? ` · เหตุผล: ${String(edit_note).slice(0, 200)}` : '');
     audit.log({
       actorName: actor, actorRole: req.admin.role, action: 'edit_ot', targetType: 'ot', targetId: id,
       description: desc,
-      meta: { employee_id: before.employee_id, employee_name: before.employee_name, edit_note: edit_note || null, approved_now: approvedNow,
+      meta: { employee_id: before.employee_id, employee_name: before.employee_name, edit_note: edit_note || null, approved_now: approvedNow, status_from: before.status, status_to: statusChanged,
               before: { ot_date: before.ot_date, start_time: before.start_time, end_time: before.end_time, total_hours: before.total_hours, ot_type: before.ot_type, reason: before.reason, status: before.status },
               after:  { ot_date: updated.ot_date, start_time: updated.start_time, end_time: updated.end_time, total_hours: updated.total_hours, ot_type: updated.ot_type, reason: updated.reason } },
     });
@@ -328,9 +336,11 @@ router.patch('/:id', requireAuth, async (req, res) => {
       `📝 HR แก้ไขคำขอ OT ของคุณ\n` +
       `เดิม: ${fmtD(before.ot_date)} ${fmtT(before.start_time)}–${fmtT(before.end_time)} (${before.total_hours} ชม.)\n` +
       `ใหม่: ${fmtD(updated.ot_date)} ${fmtT(updated.start_time)}–${fmtT(updated.end_time)} (${updated.total_hours} ชม.)` +
-      (approvedNow ? '\n✅ อนุมัติแล้ว' : '') + (edit_note ? `\nหมายเหตุ: ${String(edit_note).slice(0, 200)}` : ''));
+      (statusChanged === 'approved' ? '\n✅ อนุมัติแล้ว' : statusChanged === 'rejected' ? '\n❌ ไม่อนุมัติ' : statusChanged === 'pending' ? '\n⏳ กลับไปรอพิจารณา' : '') +
+      (edit_note ? `\nหมายเหตุ: ${String(edit_note).slice(0, 200)}` : ''));
 
-    res.json({ success: true, ot: updated, approved: approvedNow, message: approvedNow ? 'แก้ไขและอนุมัติ OT สำเร็จ' : 'แก้ไข OT สำเร็จ' });
+    res.json({ success: true, ot: { ...updated, status: statusChanged || before.status }, approved: approvedNow, status_changed: statusChanged,
+               message: statusChanged ? `แก้ไข OT และเปลี่ยนเป็น "${ST[statusChanged]}" แล้ว` : 'แก้ไข OT สำเร็จ' });
   } catch (err) { res.status(400).json({ error: err.message }); }
 });
 

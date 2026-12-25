@@ -89,6 +89,27 @@ async function updateOTStatus(id, status, approvedBy) {
   return result.rows[0];
 }
 
+/**
+ * HR เปลี่ยนสถานะ OT ได้ทุกสถานะ (เช่น ปฏิเสธไปแล้ว → อนุมัติ, อนุมัติแล้ว → ปฏิเสธ, กลับไปรอพิจารณา)
+ * ❗ แยกจาก updateOTStatus ตั้งใจ — ตัวนั้นใช้กับปุ่มอนุมัติปกติ/การ์ดใน LINE ซึ่งต้องกันกดซ้ำ
+ *   ตัวนี้เรียกได้จากหน้าแก้ไข OT ของแอดมินเท่านั้น และต้องมีเหตุผล (บันทึก audit ที่ route)
+ */
+async function overrideOTStatus(id, status, approvedBy) {
+  if (!['approved', 'rejected', 'pending'].includes(status)) throw new Error('สถานะไม่ถูกต้อง');
+  const r = await db.query(
+    `UPDATE ot_records
+        SET status=$1::varchar,
+            approved_by = CASE WHEN $1::text = 'pending' THEN NULL ELSE $2::int END,
+            approved_at = CASE WHEN $1::text = 'pending' THEN NULL ELSE NOW() END,
+            updated_at  = NOW()
+      WHERE id=$3
+      RETURNING *, (SELECT name FROM employees WHERE id=employee_id) AS employee_name,
+                   (SELECT line_user_id FROM employees WHERE id=employee_id) AS employee_line_id`,
+    [status, approvedBy || null, id]);
+  if (!r.rows[0]) throw new Error('ไม่พบรายการ OT');
+  return r.rows[0];
+}
+
 async function deleteOT(id, employeeId) {
   const check = await db.query('SELECT status FROM ot_records WHERE id=$1 AND employee_id=$2', [id, employeeId]);
   if (!check.rows[0]) throw new Error('ไม่พบรายการ OT');
@@ -329,5 +350,5 @@ async function attendanceVsOT({ employeeId, otDate, startTime, endTime }) {
 module.exports = {
   getAllOT, createOT, updateOTStatus, deleteOT, getOTSummary,
   getOTReportPerEmployee, getOTMonthlyBreakdown, getOTDailyRecords, updateOTRecord,
-  attendanceVsOT, ATT_COLS, ATT_JOIN, otHours,
+  attendanceVsOT, ATT_COLS, ATT_JOIN, otHours, overrideOTStatus,
 };

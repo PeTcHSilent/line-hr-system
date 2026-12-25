@@ -4998,7 +4998,7 @@ async function loadOT() {
         <td style="text-align:center;font-weight:600;color:#0F78D6;">${hours}</td>
         <td style="font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escBr(r.reason||'—')}</td>
         <td><span class="ot-badge ot-${r.status}">${{pending:'รอ อนุมัติ',approved:'อนุมัติ',rejected:'ปฏิเสธ'}[r.status]||r.status}</span></td>
-        <td><div class="actions">${r.status==='pending'?`<button class="btn btn-primary btn-sm" onclick="approveOT(${r.id})">✓ อนุมัติ</button><button class="btn btn-danger btn-sm" onclick="rejectOT(${r.id})">✗</button>`:''}<button class="btn btn-secondary btn-sm" title="แก้วัน/เวลา หรือลบ" onclick='openOTEditModal(${r.id}, decodeURIComponent("${encodeURIComponent(JSON.stringify({ot_date:r.ot_date,start_time:(r.start_time||'').slice(0,5),end_time:(r.end_time||'').slice(0,5),total_hours:r.total_hours,ot_type:r.ot_type,reason:r.reason,status:r.status}))}"))'>✏️</button></div></td>
+        <td><div class="actions">${r.status==='pending'?`<button class="btn btn-primary btn-sm" onclick="approveOT(${r.id})">✓ อนุมัติ</button><button class="btn btn-danger btn-sm" onclick="rejectOT(${r.id})">✗</button>`:''}<button class="btn btn-secondary btn-sm" title="แก้วัน/เวลา · เปลี่ยนสถานะ (อนุมัติ/ไม่อนุมัติ) · ลบ" onclick='openOTEditModal(${r.id}, decodeURIComponent("${encodeURIComponent(JSON.stringify({ot_date:r.ot_date,start_time:(r.start_time||'').slice(0,5),end_time:(r.end_time||'').slice(0,5),total_hours:r.total_hours,ot_type:r.ot_type,reason:r.reason,status:r.status}))}"))'>✏️</button></div></td>
       </tr>`;
     }).join('');
   } catch(err) {
@@ -8775,8 +8775,12 @@ function openOTEditModal(otId, dataStr) {
   document.getElementById('ot-edit-hours').value = '';            // เว้นว่าง = คำนวณใหม่จากเวลา (กันชั่วโมงเดิมค้างเมื่อแก้เวลา)
   document.getElementById('ot-edit-hours').placeholder = r.total_hours != null ? `เดิม ${parseFloat(r.total_hours).toFixed(2)} ชม. — เว้นว่างเพื่อคำนวณจากเวลา` : 'เว้นว่างเพื่อคำนวณจากเวลา';
   document.getElementById('ot-edit-note').value = '';
-  document.getElementById('ot-edit-approve').checked = false;
-  document.getElementById('ot-edit-approve-wrap').style.display = (r.status === 'pending') ? 'flex' : 'none';
+  // เปลี่ยนสถานะได้ทุกสถานะ — ซ่อนตัวเลือกที่ตรงกับสถานะปัจจุบัน
+  const stSel = document.getElementById('ot-edit-status');
+  stSel.value = '';
+  [...stSel.options].forEach(o => { o.hidden = !!o.value && o.value === r.status; });
+  const ST_TH = { pending: '⏳ รออนุมัติ', approved: '✅ อนุมัติแล้ว', rejected: '❌ ไม่อนุมัติ' };
+  document.getElementById('ot-edit-status-now').textContent = r.status ? `ปัจจุบัน: ${ST_TH[r.status] || r.status}` : '';
   document.getElementById('ot-edit-notify').checked = true;
 
   // Update option labels from settings inputs (populated by loadSettings on init)
@@ -8808,7 +8812,7 @@ async function saveOTEdit() {
   if (!note) return toast('กรุณาระบุเหตุผลที่แก้ไข', 'error');
   try {
     const body = { ot_date: otDate, start_time: start, end_time: end, ot_type: otType, reason, edit_note: note,
-                   approve: document.getElementById('ot-edit-approve').checked,
+                   status:  document.getElementById('ot-edit-status').value || undefined,
                    notify:  document.getElementById('ot-edit-notify').checked };
     if (hours !== '') body.total_hours = parseFloat(hours);
 
@@ -8816,7 +8820,7 @@ async function saveOTEdit() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'เกิดข้อผิดพลาด');
 
-    toast(data.approved ? '✅ แก้ไขและอนุมัติ OT แล้ว' : 'แก้ไข OT เรียบร้อยแล้ว');
+    toast(data.message || 'แก้ไข OT เรียบร้อยแล้ว');
     closeModal('ot-edit-modal');
     refreshOTViews();
   } catch(err) { toast(err.message, 'error'); }
@@ -9864,8 +9868,16 @@ function openSalaryAdjForEmp(empId) {
         <input type="text" id="ot-edit-note" class="form-input" maxlength="200" placeholder="เช่น พนักงานกรอกวันผิด แจ้งทาง LINE">
       </div>
       <div style="display:flex;flex-direction:column;gap:6px;font-size:13px;">
-        <label id="ot-edit-approve-wrap" style="display:flex;gap:8px;align-items:center;cursor:pointer;">
-          <input type="checkbox" id="ot-edit-approve" style="width:auto;"> แก้แล้ว <b>อนุมัติเลย</b></label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span style="white-space:nowrap;">สถานะ:</span>
+          <select id="ot-edit-status" class="form-input" style="flex:1;padding:6px 10px;">
+            <option value="">— คงสถานะเดิม —</option>
+            <option value="approved">✅ อนุมัติ</option>
+            <option value="rejected">❌ ไม่อนุมัติ (ปฏิเสธ)</option>
+            <option value="pending">⏳ กลับไปรอพิจารณา</option>
+          </select>
+        </div>
+        <div id="ot-edit-status-now" style="font-size:12px;color:#64748b;margin-top:-2px;"></div>
         <label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
           <input type="checkbox" id="ot-edit-notify" style="width:auto;" checked> แจ้งพนักงานทาง LINE</label>
       </div>
