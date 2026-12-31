@@ -12,6 +12,13 @@ const lineConfig = {
 const client = new line.messagingApi.MessagingApiClient(lineConfig);
 const app = express();
 
+// ── บีบอัด response (gzip/brotli) ─────────────────────────────────────
+// หน้า admin/staff เป็นไฟล์ HTML เดียวขนาด 500-600 KB + API ส่ง JSON รายการยาว
+// บีบอัดแล้วเหลือราว 1 ใน 5 → โหลดเร็วขึ้นมากบนมือถือ/เน็ตช้า และประหยัด bandwidth
+// (ไม่กระทบ webhook LINE — บีบเฉพาะ "ขาออก" และเฉพาะชนิดข้อความ/JSON ที่ใหญ่กว่า 1 KB)
+app.use(require('compression')({ threshold: 1024 }));
+
+
 // ---- Webhook Endpoint ----
 app.post('/webhook', line.middleware(lineConfig), (req, res) => {
   // ตอบ LINE ทันที ก่อน process เพื่อไม่ให้ timeout
